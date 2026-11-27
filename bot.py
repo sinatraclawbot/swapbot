@@ -399,6 +399,22 @@ def ensure_balance_schema():
             )
             """
         )
+        cur.execute("""
+            ALTER TABLE personas ADD COLUMN IF NOT EXISTS owner_telegram_id BIGINT;
+            CREATE TABLE IF NOT EXISTS persona_value_rewards (
+                order_id BIGINT PRIMARY KEY,
+                owner_telegram_id BIGINT NOT NULL,
+                reward_amount NUMERIC(14, 2) NOT NULL
+            );
+            WITH migration AS (
+                INSERT INTO app_settings (setting_key, setting_value)
+                VALUES ('persona_owners_v1', '5411302547')
+                ON CONFLICT DO NOTHING RETURNING 1
+            )
+            UPDATE personas SET owner_telegram_id=5411302547
+            WHERE LOWER(BTRIM(name)) <> 'personal'
+              AND EXISTS (SELECT 1 FROM migration);
+        """)
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS known_clients (
@@ -671,6 +687,7 @@ def correct_gift_amount(order_id, new_amount, actor_id=None, actor_display="Syst
         adjust_date_creator_reward(
             cur, order_id, new_amount, actor_id, actor_display
         )
+        update_persona_value_reward(cur, order_id, new_amount, actor_id, actor_display)
         cur.execute(
             """
             INSERT INTO order_status_history (
@@ -2072,6 +2089,54 @@ def bootstrap_notified_cycle_participants():
     finally:
         cur.close()
         conn.close()
+
+
+def update_persona_value_reward(cur, order_id, value, actor_id, actor_display, *, confirm=False):
+    # Both callers hold the order row lock. Corrections keep the original recipient.
+    cur.execute(
+        "SELECT owner_telegram_id, reward_amount FROM persona_value_rewards WHERE order_id=%s",
+        (order_id,),
+    )
+    existing = cur.fetchone()
+    if existing:
+        owner_id, previous = existing
+    elif confirm:
+        cur.execute("""
+            SELECT CASE WHEN LOWER(BTRIM(o.profile_name)) = 'personal'
+                        THEN o.client_telegram_id
+                        ELSE COALESCE(p.owner_telegram_id, p.created_by_telegram_id)
+                   END
+            FROM orders o
+            LEFT JOIN personas p ON LOWER(p.name)=LOWER(o.profile_name)
+            WHERE o.id=%s
+        """, (order_id,))
+        recipient = cur.fetchone()
+        if not recipient or not recipient[0]:
+            return
+        owner_id, previous = recipient[0], Decimal("0")
+    else:
+        return  # No retroactive rewards when an old Date is edited.
+    amount = (Decimal(value) * Decimal("0.10")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    cur.execute("""
+        INSERT INTO persona_value_rewards (order_id, owner_telegram_id, reward_amount)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (order_id) DO UPDATE SET reward_amount=EXCLUDED.reward_amount
+    """, (order_id, owner_id, amount))
+    if amount == previous:
+        return
+    cur.execute("""
+        INSERT INTO date_creator_wallets (telegram_id, available_balance)
+        VALUES (%s, %s)
+        ON CONFLICT (telegram_id) DO UPDATE
+        SET available_balance=date_creator_wallets.available_balance + EXCLUDED.available_balance,
+            updated_at=NOW()
+    """, (owner_id, amount - previous))
+    add_audit(
+        cur, actor_id, actor_display, "PERSONA_VALUE_REWARD",
+        "order", order_id, previous, amount, f"owner_telegram_id={owner_id}",
+    )
 
 
 def add_date_creator_reward(cur, order_id, creator_id, value_amount, actor=None):
@@ -5111,6 +5176,10 @@ def save_paid_amount(message, order_id, source_group_id):
         )
         creator_reward = add_date_creator_reward(
             cur, order_id, creator_id, paid_amount, message.from_user
+        )
+        update_persona_value_reward(
+            cur, order_id, paid_amount, master_id, actor_name(message.from_user),
+            confirm=True,
         )
         conn.commit()
     except Exception:
