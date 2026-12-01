@@ -100,12 +100,12 @@ def gift_message(row):
 🔄 Swapper: {master_telegram_id or '—'}
 👤 Date Creator: {operator}
 👤 Mate: {contact_text or '—'}
-🏷 Requested Value: {initial_price or 0} USDT
-🎁 Final Value: {paid_amount or 0} USDT
-💼 Swapper fee: {commission_amount or 0} USDT
-📅 Date Creator fee (3%): {creator_immediate_reward or 0} USDT
-🧉 Cycle bonus (1.5%, frozen): {creator_cycle_reward or 0} USDT
-⏳ 90-day reward (2%): {creator_loyalty_reward or 0} USDT
+🏷 Requested Value: {initial_price or 0} LP
+🎁 Final Value: {paid_amount or 0} LP
+💼 Swapper fee: {commission_amount or 0} LP
+📅 Date Creator fee (3%): {creator_immediate_reward or 0} LP
+🧉 Cycle bonus (1.5%, frozen): {creator_cycle_reward or 0} LP
+⏳ 90-day reward (2%): {creator_loyalty_reward or 0} LP
 👆 Value confirmed by: {gift_actor_name or '—'} (TG ID: {gift_actor_id or '—'})
 🕒 Confirmed: {recorded_text}"""
 
@@ -299,7 +299,7 @@ def withdrawal_message(row, event=None):
     return f"""{event_title} #{withdrawal_id}
 
 👤 Date Creator ID: {creator_id}
-💰 Amount: {amount} USDT
+💰 Amount: {amount} LP
 📌 Status: {status}
 🕒 Requested: {requested_text}{review_details}"""
 
@@ -791,8 +791,8 @@ async def create_group_async(order_id):
                 f"📦 Date #{previous_id}\n"
                 f"📅 {created_at.strftime('%d %b %Y')}\n"
                 f"💃 Persona: {profile_name or 'Unknown'}\n"
-                f"🏷 Initial Value: {initial_value or 0} USDT\n"
-                f"✅ Final Value: {paid_amount} USDT"
+                f"🏷 Initial Value: {initial_value or 0} LP\n"
+                f"✅ Final Value: {paid_amount} LP"
                 for previous_id, initial_value, paid_amount, created_at, profile_name in previous_values
             ]
             previous_values_label = (
@@ -809,7 +809,7 @@ async def create_group_async(order_id):
         address_label = f"Address: {address_text}\n" if address_text else ""
         group_message = f"""📦 Date Request #{order_id}
 
-Value: {price} USDT
+Value: {price} LP
 Date Creator: {client_label}
 Mate: {contact_text}
 Format: {format_type}

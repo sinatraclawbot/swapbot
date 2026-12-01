@@ -1258,15 +1258,15 @@ def broadcast_cycle_balance_sprint():
                 creator_id,
                 f"⚡ <b>8→8 CYCLE · FINAL SPRINT</b> ⚡\n\n"
                 f"👛 <b>Your wallet</b>\n"
-                f"✅ Available: <b>{format_money(available)} USDT</b>\n"
-                f"🧉 Cycle bonus frozen: <b>{format_money(cycle_frozen)} USDT</b>\n"
-                f"⏳ 90-day reward frozen: <b>{format_money(loyalty_frozen)} USDT</b>\n"
-                f"🎁 Your Value this cycle: <b>{format_money(personal_value)} USDT</b>\n\n"
+                f"✅ Available: <b>{format_money(available)} LP</b>\n"
+                f"🧉 Cycle bonus frozen: <b>{format_money(cycle_frozen)} LP</b>\n"
+                f"⏳ 90-day reward frozen: <b>{format_money(loyalty_frozen)} LP</b>\n"
+                f"🎁 Your Value this cycle: <b>{format_money(personal_value)} LP</b>\n\n"
                 f"🎯 <b>Team target</b>\n"
-                f"📈 Progress: <b>{format_money(current_value)} / {target_text} USDT</b>\n"
+                f"📈 Progress: <b>{format_money(current_value)} / {target_text} LP</b>\n"
                 f"🔥 Complete: <b>{percent.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%</b>\n"
-                f"💰 Still needed: <b>{format_money(remaining)} USDT</b>\n"
-                f"📊 Needed pace: <b>{format_money(daily_needed)} USDT/day</b>\n"
+                f"💰 Still needed: <b>{format_money(remaining)} LP</b>\n"
+                f"📊 Needed pace: <b>{format_money(daily_needed)} LP/day</b>\n"
                 f"⏱ Time left: <b>{days_left}d {hours_left}h</b> · until "
                 f"{cycle_end.strftime('%d %b, %H:%M')}\n"
                 f"💎 Confirmed Value Dates: <b>{int(value_dates or 0)}</b>\n\n"
@@ -1447,9 +1447,9 @@ def broadcast_swapper_admin_cycle_sprint():
             else:
                 personal_section = (
                     f"🔄 <b>Your Swapper wallet</b>\n"
-                    f"💼 Balance: <b>{format_money(details['balance'])} USDT</b>\n"
+                    f"💼 Balance: <b>{format_money(details['balance'])} LP</b>\n"
                     f"🎁 Your Value this cycle: "
-                    f"<b>{format_money(details['personal_value'])} USDT</b>"
+                    f"<b>{format_money(details['personal_value'])} LP</b>"
                 )
                 if details["admin"]:
                     personal_section += "\n🛡 Admin access: <b>YES</b>"
@@ -1458,10 +1458,10 @@ def broadcast_swapper_admin_cycle_sprint():
                 f"⚡ <b>8→8 CYCLE · FINAL SPRINT</b> ⚡\n\n"
                 f"{personal_section}\n\n"
                 f"🎯 <b>Team target</b>\n"
-                f"📈 Progress: <b>{format_money(current_value)} / {target_text} USDT</b>\n"
+                f"📈 Progress: <b>{format_money(current_value)} / {target_text} LP</b>\n"
                 f"🔥 Complete: <b>{percent.quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%</b>\n"
-                f"💰 Still needed: <b>{format_money(remaining)} USDT</b>\n"
-                f"📊 Needed pace: <b>{format_money(daily_needed)} USDT/day</b>\n"
+                f"💰 Still needed: <b>{format_money(remaining)} LP</b>\n"
+                f"📊 Needed pace: <b>{format_money(daily_needed)} LP/day</b>\n"
                 f"⏱ Time left: <b>{days_left}d {hours_left}h</b> · until "
                 f"{cycle_end.strftime('%d %b, %H:%M')}\n"
                 f"💎 Confirmed Value Dates: <b>{int(value_dates or 0)}</b>\n\n"
@@ -1545,10 +1545,10 @@ def build_group_status_text(
     payment_details = ""
     if paid_amount is not None:
         payment_details = f"""
-🎁 Total Value: {paid_amount} USDT
-🔄 Swapper fee (30%): {commission} USDT
-📅 Date Creator fee (3%): {creator_reward['immediate_reward'] if creator_reward else 0} USDT
-💼 Swapper balance: {master_balance} USDT
+🎁 Total Value: {paid_amount} LP
+🔄 Swapper fee (30%): {commission} LP
+📅 Date Creator fee (3%): {creator_reward['immediate_reward'] if creator_reward else 0} LP
+💼 Swapper balance: {master_balance} LP
 """
 
     return f"""📦 Date Request #{order_id}
@@ -2470,9 +2470,9 @@ def master_statistics_text(master_id, period):
 Accepted Date: {stats['accepted']}
 🎁 Value leads: {stats['paid_leads']}
 Conversion: {stats['conversion']}%
-Revenue: {format_money(stats['revenue'])} USDT
-Average check: {format_money(stats['average'])} USDT
-Balance/debt: {format_money(stats['balance'])} USDT"""
+Revenue: {format_money(stats['revenue'])} LP
+Average check: {format_money(stats['average'])} LP
+Balance/debt: {format_money(stats['balance'])} LP"""
 
 
 @bot.message_handler(commands=["start"])
@@ -2901,8 +2901,8 @@ def get_balance(message):
             balance, total_gift, cycle_started_at = swapper_row
             cycle_label = cycle_started_at.astimezone(BOT_TIMEZONE).strftime("%Y-%m-%d")
             sections.append(
-                f"🔄 Swapper\nBalance: {balance} USDT\n"
-                f"🎁 Total Value: {total_gift} USDT\n"
+                f"🔄 Swapper\nBalance: {balance} LP\n"
+                f"🎁 Total Value: {total_gift} LP\n"
                 f"📅 Value cycle: since {cycle_label}"
             )
         if creator_row:
@@ -2916,17 +2916,17 @@ def get_balance(message):
                 f"{cycle_end_at.astimezone(BOT_TIMEZONE).strftime('%d %b')}"
             )
             limit_text = (
-                f"{format_money(global_cycle_limit)} USDT"
+                f"{format_money(global_cycle_limit)} LP"
                 if Decimal(global_cycle_limit or 0) > 0 else "Not set"
             )
             sections.append(
                 f"📅 Date Creator\n"
                 f"🗓 Cycle: {creator_cycle_label}\n"
-                f"✅ Available balance: {format_money(available)} USDT\n"
-                f"💸 Pending withdrawals: {format_money(pending_withdrawals)} USDT\n"
-                f"🧊 Frozen cycle bonus (1.5%): {format_money(cycle_frozen)} USDT\n"
-                f"⏳ Frozen 90-day reward (2%): {format_money(loyalty_frozen)} USDT\n"
-                f"🎁 Your cycle Value: {format_money(creator_cycle_value)} USDT\n"
+                f"✅ Available balance: {format_money(available)} LP\n"
+                f"💸 Pending withdrawals: {format_money(pending_withdrawals)} LP\n"
+                f"🧊 Frozen cycle bonus (1.5%): {format_money(cycle_frozen)} LP\n"
+                f"⏳ Frozen 90-day reward (2%): {format_money(loyalty_frozen)} LP\n"
+                f"🎁 Your cycle Value: {format_money(creator_cycle_value)} LP\n"
                 f"🌐 Global cycle Value: {format_money(global_cycle_value)} / {limit_text}\n"
                 f"🚀 Started: {first_label}"
             )
@@ -2979,7 +2979,7 @@ def send_date_creator_withdrawal_prompt(user_id, chat_id):
         return
     msg = bot.send_message(
         chat_id,
-        f"💸 Available for withdrawal: {format_money(available)} USDT\n"
+        f"💸 Available for withdrawal: {format_money(available)} LP\n"
         "Enter the amount you want to withdraw:",
     )
     bot.register_next_step_handler(msg, submit_date_creator_withdrawal)
@@ -3050,8 +3050,8 @@ def submit_date_creator_withdrawal(message):
         f"💸 Withdrawal request #{withdrawal_id}\n\n"
         f"Date Creator: {actor_name(message.from_user)}\n"
         f"Telegram ID: {creator_id}\n"
-        f"Amount: {format_money(amount)} USDT\n"
-        f"Remaining available balance: {format_money(remaining_balance)} USDT"
+        f"Amount: {format_money(amount)} LP\n"
+        f"Remaining available balance: {format_money(remaining_balance)} LP"
     )
     sent_to_admin = False
     for admin_id in FULL_ADMIN_IDS:
@@ -3064,7 +3064,7 @@ def submit_date_creator_withdrawal(message):
     withdrawal_channel_queue.put((withdrawal_id, "REQUESTED"))
     bot.send_message(
         message.chat.id,
-        f"✅ Withdrawal request #{withdrawal_id} for {format_money(amount)} USDT sent to admins.\n"
+        f"✅ Withdrawal request #{withdrawal_id} for {format_money(amount)} LP sent to admins.\n"
         f"The amount is reserved until a decision.{'' if sent_to_admin else ' Admin notification is pending.'}",
     )
 
@@ -3139,7 +3139,7 @@ def review_date_creator_withdrawal(call):
     try:
         bot.send_message(
             creator_id,
-            f"💸 Withdrawal request #{withdrawal_id} for {format_money(amount)} USDT was {decision}."
+            f"💸 Withdrawal request #{withdrawal_id} for {format_money(amount)} LP was {decision}."
             + (" The reserved amount was returned to your Wallet." if new_status == "REJECTED" else ""),
         )
     except Exception as e:
@@ -3182,7 +3182,7 @@ def set_master_balance(message):
             "SET_BALANCE", "master_balance", master_id, old_balance, row[0],
         )
         conn.commit()
-        bot.send_message(message.chat.id, f"✅ Swapper {master_id} balance set to {row[0]} USDT")
+        bot.send_message(message.chat.id, f"✅ Swapper {master_id} balance set to {row[0]} LP")
     finally:
         cur.close()
         conn.close()
@@ -3220,7 +3220,7 @@ def add_master_balance(message):
             "ADD_BALANCE", "master_balance", master_id, old_balance, row[0],
         )
         conn.commit()
-        bot.send_message(message.chat.id, f"💼 Swapper {master_id} balance: {row[0]} USDT")
+        bot.send_message(message.chat.id, f"💼 Swapper {master_id} balance: {row[0]} LP")
     finally:
         cur.close()
         conn.close()
@@ -3256,7 +3256,7 @@ def list_master_balances(message):
     for telegram_id, balance, is_active, is_online in rows:
         status = "active" if is_active else "inactive"
         online = "online" if is_online else "offline"
-        lines.append(f"{telegram_id}: {balance} USDT — {status}, {online}")
+        lines.append(f"{telegram_id}: {balance} LP — {status}, {online}")
 
     chunk = ""
     for line in lines:
@@ -3383,9 +3383,9 @@ def lead_card(order_id, viewer_id, admin_access=False):
         False: "NO ❌",
         None: "Not answered",
     }[gift_client_will_return]
-    final_amount_text = f"{format_money(paid_amount)} USDT" if paid_amount is not None else "—"
+    final_amount_text = f"{format_money(paid_amount)} LP" if paid_amount is not None else "—"
     difference_text = (
-        f"{format_money(Decimal(paid_amount) - Decimal(price or 0))} USDT"
+        f"{format_money(Decimal(paid_amount) - Decimal(price or 0))} LP"
         if paid_amount is not None
         else "—"
     )
@@ -3402,7 +3402,7 @@ Date Creator: {username_text}
 Created: {created_at.strftime('%Y-%m-%d %H:%M')}
 Status: {status}
 Payment: {payment_status_text}
-Requested Value: {format_money(price)} USDT
+Requested Value: {format_money(price)} LP
 Final Value: {final_amount_text}
 Difference: {difference_text}
 Expected Date to return: {return_prediction}
@@ -3578,7 +3578,7 @@ def save_date_creator_limit(message):
         conn.close()
     bot.send_message(
         message.chat.id,
-        f"✅ Global Date Creator limit set to {format_money(amount)} USDT for cycle 8→8.",
+        f"✅ Global Date Creator limit set to {format_money(amount)} LP for cycle 8→8.",
     )
 
 
@@ -3673,9 +3673,9 @@ def show_admin_statistics(call):
 
 Total leads: {total_leads}
 Date assigned: {dates}
-Revenue: {format_money(revenue)} USDT
-🔄 Swappers debt: {format_money(debt)} USDT
-Average check: {format_money(average)} USDT"""
+Revenue: {format_money(revenue)} LP
+🔄 Swappers debt: {format_money(debt)} LP
+Average check: {format_money(average)} LP"""
     bot.send_message(call.message.chat.id, text)
     bot.answer_callback_query(call.id)
 
@@ -3730,8 +3730,8 @@ def show_admin_persona_revenue(call):
     else:
         for index, (persona, gift_leads, revenue, average_check) in enumerate(rows, start=1):
             lines.append(
-                f"{index}. {persona} — {format_money(revenue)} USDT, "
-                f"{gift_leads} Value leads, avg {format_money(average_check)} USDT"
+                f"{index}. {persona} — {format_money(revenue)} LP, "
+                f"{gift_leads} Value leads, avg {format_money(average_check)} LP"
             )
     bot.send_message(call.message.chat.id, "\n".join(lines))
     bot.answer_callback_query(call.id)
@@ -3773,7 +3773,7 @@ def show_admin_masters(call):
         state = "🟢" if active and online else "⚪️"
         buttons.append(
             InlineKeyboardButton(
-                f"{state} 🔄 Swapper {master_id} · {format_money(balance)} USDT",
+                f"{state} 🔄 Swapper {master_id} · {format_money(balance)} LP",
                 callback_data=f"adm_master_{master_id}",
             )
         )
@@ -3781,7 +3781,7 @@ def show_admin_masters(call):
         buttons.append(
             InlineKeyboardButton(
                 f"📅 Date Creator {creator_id} · "
-                f"{format_money(available_balance)} USDT",
+                f"{format_money(available_balance)} LP",
                 callback_data=f"adm_creator_wallet_{creator_id}",
             )
         )
@@ -3842,12 +3842,12 @@ def show_admin_creator_wallet(call):
     bot.send_message(
         call.message.chat.id,
         f"📅 Date Creator Wallet {creator_id}\n\n"
-        f"✅ Available balance: {format_money(available)} USDT\n"
-        f"💸 Pending withdrawals: {format_money(pending)} USDT\n"
-        f"🎁 Confirmed Value: {format_money(total_value)} USDT ({dates} Dates)\n"
-        f"💰 Earned immediate fee (3%): {format_money(immediate_total)} USDT\n"
-        f"🧉 Frozen cycle bonus (1.5%): {format_money(cycle_frozen)} USDT\n"
-        f"⏳ Frozen 90-day reward (2%): {format_money(loyalty_frozen)} USDT\n"
+        f"✅ Available balance: {format_money(available)} LP\n"
+        f"💸 Pending withdrawals: {format_money(pending)} LP\n"
+        f"🎁 Confirmed Value: {format_money(total_value)} LP ({dates} Dates)\n"
+        f"💰 Earned immediate fee (3%): {format_money(immediate_total)} LP\n"
+        f"🧉 Frozen cycle bonus (1.5%): {format_money(cycle_frozen)} LP\n"
+        f"⏳ Frozen 90-day reward (2%): {format_money(loyalty_frozen)} LP\n"
         f"🚀 Started: {started_text}",
     )
     bot.answer_callback_query(call.id)
@@ -3867,9 +3867,9 @@ def show_admin_master_card(call):
 Accepted Date: {stats['accepted']}
 🎁 Value leads: {stats['paid_leads']}
 Conversion: {stats['conversion']}%
-Revenue: {format_money(stats['revenue'])} USDT
-Average check: {format_money(stats['average'])} USDT
-Balance/debt: {format_money(stats['balance'])} USDT"""
+Revenue: {format_money(stats['revenue'])} LP
+Average check: {format_money(stats['average'])} LP
+Balance/debt: {format_money(stats['balance'])} LP"""
     kb = InlineKeyboardMarkup()
     kb.add(InlineKeyboardButton("Latest leads", callback_data=f"adm_mleads_{master_id}"))
     bot.send_message(call.message.chat.id, text, reply_markup=kb)
@@ -3968,7 +3968,7 @@ def show_admin_top(call):
     ]
     for index, (master_id, paid_leads, revenue, conversion) in enumerate(rows, start=1):
         lines.append(
-            f"{index}. {master_id} — {format_money(revenue)} USDT, "
+            f"{index}. {master_id} — {format_money(revenue)} LP, "
             f"{paid_leads} Value leads, {Decimal(conversion or 0).quantize(Decimal('0.01'))}%"
         )
     bot.send_message(call.message.chat.id, "\n".join(lines))
@@ -4024,7 +4024,7 @@ def receive_admin_edit_gift_order(message):
         msg = bot.send_message(message.chat.id, "Enter a valid numeric Date request ID:")
         bot.register_next_step_handler(msg, receive_admin_edit_gift_order)
         return
-    msg = bot.send_message(message.chat.id, f"🎁 Enter the correct Value amount for #{order_id} (USDT):")
+    msg = bot.send_message(message.chat.id, f"🎁 Enter the correct Value amount for #{order_id} (LP):")
     bot.register_next_step_handler(msg, receive_admin_edit_gift_amount, order_id)
 
 
@@ -4055,13 +4055,13 @@ def receive_admin_edit_gift_amount(message, order_id):
         message.chat.id,
         f"""✅ Value corrected for Date request #{order_id}
 
-🎁 Value: {format_money(result['old_amount'])} → {format_money(result['new_amount'])} USDT
-💸 Fee: {format_money(result['old_commission'])} → {format_money(result['new_commission'])} USDT
-💼 Swapper {result['master_id']} balance: {format_money(result['new_balance'])} USDT""",
+🎁 Value: {format_money(result['old_amount'])} → {format_money(result['new_amount'])} LP
+💸 Fee: {format_money(result['old_commission'])} → {format_money(result['new_commission'])} LP
+💼 Swapper {result['master_id']} balance: {format_money(result['new_balance'])} LP""",
     )
     notify_admin(
         f"✏️ Value corrected for Date request #{order_id}\n"
-        f"Value: {format_money(result['old_amount'])} → {format_money(result['new_amount'])} USDT\n"
+        f"Value: {format_money(result['old_amount'])} → {format_money(result['new_amount'])} LP\n"
         f"Swapper: {result['master_id']}"
     )
 
@@ -4097,7 +4097,7 @@ def choose_topup_swapper(call):
         state = "🟢" if is_active else "⚪️"
         kb.add(
             InlineKeyboardButton(
-                f"{state} {master_id} · {format_money(balance)} USDT",
+                f"{state} {master_id} · {format_money(balance)} LP",
                 callback_data=f"adm_topup_master_{master_id}",
             )
         )
@@ -4113,7 +4113,7 @@ def request_topup_amount(call):
     admin_topups.pop(call.from_user.id, None)
     msg = bot.send_message(
         call.from_user.id,
-        f"💵 Enter the top-up amount for Swapper {master_id} (USDT):",
+        f"💵 Enter the top-up amount for Swapper {master_id} (LP):",
     )
     bot.register_next_step_handler(msg, receive_topup_amount, master_id)
     bot.answer_callback_query(call.id)
@@ -4167,9 +4167,9 @@ def receive_topup_amount(message, master_id):
         f"""💰 Confirm balance top up
 
 🔄 Swapper: {master_id}
-💼 Current balance: {format_money(old_balance)} USDT
-➕ Top-up amount: {format_money(amount)} USDT
-✅ Balance after top up: {format_money(new_balance)} USDT""",
+💼 Current balance: {format_money(old_balance)} LP
+➕ Top-up amount: {format_money(amount)} LP
+✅ Balance after top up: {format_money(new_balance)} LP""",
         reply_markup=kb,
     )
 
@@ -4240,8 +4240,8 @@ def confirm_topup(call):
         f"""✅ Balance topped up
 
 🔄 Swapper: {master_id}
-➕ Added: {format_money(amount)} USDT
-💼 Balance: {format_money(old_balance)} → {format_money(new_balance)} USDT""",
+➕ Added: {format_money(amount)} LP
+💼 Balance: {format_money(old_balance)} → {format_money(new_balance)} LP""",
         call.message.chat.id,
         call.message.message_id,
     )
@@ -4249,8 +4249,8 @@ def confirm_topup(call):
     try:
         bot.send_message(
             master_id,
-            f"💰 Your balance was topped up by {format_money(amount)} USDT.\n"
-            f"💼 New balance: {format_money(new_balance)} USDT",
+            f"💰 Your balance was topped up by {format_money(amount)} LP.\n"
+            f"💼 New balance: {format_money(new_balance)} LP",
         )
     except Exception as e:
         log("TOP UP NOTIFICATION ERROR", master_id, repr(e))
@@ -4258,8 +4258,8 @@ def confirm_topup(call):
         f"💰 Swapper balance topped up\n"
         f"Admin: {actor_name(call.from_user)}\n"
         f"Swapper: {master_id}\n"
-        f"Amount: {format_money(amount)} USDT\n"
-        f"Balance: {format_money(old_balance)} → {format_money(new_balance)} USDT"
+        f"Amount: {format_money(amount)} LP\n"
+        f"Balance: {format_money(old_balance)} → {format_money(new_balance)} LP"
     )
 
 
@@ -4276,7 +4276,7 @@ def open_create_persona(message):
 def get_contact(message):
     user_data[message.chat.id]["contact_text"] = message.text
     user_data[message.chat.id]["date_type"] = "—"
-    msg = bot.send_message(message.chat.id, "Enter Value (USDT):")
+    msg = bot.send_message(message.chat.id, "Enter Value (LP):")
     bot.register_next_step_handler(msg, get_price)
 
 
@@ -4286,7 +4286,7 @@ def select_date_type(call):
         date_type = call.data.replace("dt_", "")
         user_data[call.from_user.id]["date_type"] = date_type
 
-        msg = bot.send_message(call.from_user.id, "Enter Value (USDT):")
+        msg = bot.send_message(call.from_user.id, "Enter Value (LP):")
         bot.register_next_step_handler(msg, get_price)
         bot.answer_callback_query(call.id)
     except Exception as e:
@@ -4625,7 +4625,7 @@ def save_order(message, selected_persona=None, selected_user=None):
 Date Creator TG ID: {message.chat.id}
 Date Creator username: @{order_user.username if order_user.username else 'none'}
 Mate: {data['contact_text']}
-Value: {data['price']} USDT
+Value: {data['price']} LP
 Format: {data['format_type']}
 {address_label}Time: {data['time_from']}-{data['time_to']}
 Persona: {data['profile_name']}
@@ -4663,7 +4663,7 @@ def send_order_to_masters(order_id, data):
     text = f"""🆕 New Date Request #{order_id}
 
 Mate: {data['contact_text']}
-Value: {data['price']} USDT
+Value: {data['price']} LP
 Format: {data['format_type']}
 {address_label}Time: {data['time_from']}-{data['time_to']}
 Persona: {data['profile_name']}
@@ -5057,7 +5057,7 @@ def mark_paid(call):
 
         msg = bot.send_message(
             master_id,
-            f"Enter the total Value amount for request #{order_id} (USDT):",
+            f"Enter the total Value amount for request #{order_id} (LP):",
         )
         bot.register_next_step_handler(
             msg,
@@ -5209,16 +5209,16 @@ def save_paid_amount(message, order_id, source_group_id):
     )
     bot.send_message(
         master_id,
-        f"Payment saved. Fee charged: {commission} USDT. Balance: {master_balance} USDT",
+        f"Payment saved. Fee charged: {commission} LP. Balance: {master_balance} LP",
     )
     if creator_reward:
         try:
             bot.send_message(
                 creator_id,
                 f"💼 Date Creator reward for Date #{order_id}\n"
-                f"✅ Available now (3%): {creator_reward['immediate_reward']} USDT\n"
-                f"🧊 Cycle bonus (1.5%): {creator_reward['cycle_reward']} USDT frozen\n"
-                f"⏳ 90-day reward (2%): {creator_reward['loyalty_reward']} USDT "
+                f"✅ Available now (3%): {creator_reward['immediate_reward']} LP\n"
+                f"🧊 Cycle bonus (1.5%): {creator_reward['cycle_reward']} LP frozen\n"
+                f"⏳ 90-day reward (2%): {creator_reward['loyalty_reward']} LP "
                 f"{'available' if creator_reward['loyalty_status'] == 'UNLOCKED' else 'frozen'}",
             )
         except Exception as e:
@@ -5236,11 +5236,11 @@ def save_paid_amount(message, order_id, source_group_id):
 
     notify_admin(
         f"🎁 Date request #{order_id}: marked as VALUE\n"
-        f"Value total: {paid_amount} USDT\n"
-        f"🔄 Swapper fee (30%): {commission} USDT\n"
+        f"Value total: {paid_amount} LP\n"
+        f"🔄 Swapper fee (30%): {commission} LP\n"
         f"📅 Date Creator fee (3%): "
-        f"{creator_reward['immediate_reward'] if creator_reward else 0} USDT\n"
-        f"💼 Swapper balance: {master_balance} USDT"
+        f"{creator_reward['immediate_reward'] if creator_reward else 0} LP\n"
+        f"💼 Swapper balance: {master_balance} LP"
     )
     gift_channel_queue.put(order_id)
     queue_group_deletion(order_id, group_chat_id or source_group_id)
@@ -5759,17 +5759,17 @@ def wallet_page():
 <title>SwapDate Wallet</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{color-scheme:light dark;--accent:var(--tg-theme-button-color,#7065ff);--text:var(--tg-theme-text-color,#f8f8ff);--hint:var(--tg-theme-hint-color,#a9abc0);--card:var(--tg-theme-secondary-bg-color,#181a27);--bg:var(--tg-theme-bg-color,#0d0f18)}*{box-sizing:border-box}body{min-height:100dvh;margin:0;padding:18px 15px calc(28px + env(safe-area-inset-bottom));font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:radial-gradient(circle at 15% 0%,color-mix(in srgb,var(--accent) 32%,transparent),transparent 38%),radial-gradient(circle at 100% 45%,rgba(0,211,255,.17),transparent 42%),var(--bg)}.wrap{width:min(100%,480px);margin:auto}.loading,.error{padding:34vh 18px;text-align:center}.spinner{width:46px;height:46px;margin:0 auto 15px;border:4px solid color-mix(in srgb,var(--hint) 20%,transparent);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.hidden{display:none!important}.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}.title small{display:block;color:var(--hint);font-size:12px;font-weight:750;letter-spacing:.12em;text-transform:uppercase}.title h1{margin:3px 0 0;font-size:27px;letter-spacing:-.04em}.refresh{width:43px;height:43px;border:1px solid color-mix(in srgb,var(--hint) 20%,transparent);border-radius:14px;color:var(--text);background:color-mix(in srgb,var(--card) 88%,transparent);font-size:20px}.hero{position:relative;overflow:hidden;padding:23px 20px;border-radius:25px;background:linear-gradient(135deg,#7568ff,#4f7cff 52%,#16c7d9);box-shadow:0 22px 50px rgba(70,91,255,.28)}.hero:before,.hero:after{content:"";position:absolute;border:1px solid rgba(255,255,255,.17);border-radius:50%}.hero:before{width:190px;height:190px;right:-70px;top:-105px}.hero:after{width:115px;height:115px;right:-24px;bottom:-78px}.hero-label{position:relative;color:rgba(255,255,255,.74);font-size:13px;font-weight:700}.balance{position:relative;margin:7px 0 14px;color:#fff;font-size:39px;font-weight:900;letter-spacing:-.055em}.balance small{font-size:15px;letter-spacing:0;opacity:.78}.chips{position:relative;display:flex;flex-wrap:wrap;gap:7px}.chip{padding:6px 10px;border:1px solid rgba(255,255,255,.2);border-radius:99px;color:#fff;background:rgba(11,18,54,.15);font-size:11px;font-weight:800}.section{margin:19px 2px 9px;color:var(--hint);font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.card{min-width:0;padding:16px;border:1px solid color-mix(in srgb,var(--hint) 13%,transparent);border-radius:19px;background:linear-gradient(145deg,color-mix(in srgb,var(--card) 98%,white 2%),color-mix(in srgb,var(--card) 88%,transparent));box-shadow:0 10px 30px rgba(0,0,0,.11)}.card.wide{grid-column:1/-1}.card .icon{font-size:21px}.card b{display:block;margin:8px 0 4px;font-size:19px;overflow-wrap:anywhere}.card span{color:var(--hint);font-size:12px;line-height:1.35}.role{margin-top:10px;padding:17px;border-radius:21px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);background:color-mix(in srgb,var(--card) 92%,transparent)}.role-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.role-head strong{font-size:17px}.role-balance{font-size:17px;font-weight:850}.rows{margin-top:13px;border-top:1px solid color-mix(in srgb,var(--hint) 13%,transparent)}.row{display:flex;justify-content:space-between;gap:15px;padding:11px 0;border-bottom:1px solid color-mix(in srgb,var(--hint) 11%,transparent);font-size:13px}.row span:first-child{color:var(--hint)}.row b{text-align:right}.progress{height:9px;margin:13px 0 8px;overflow:hidden;border-radius:99px;background:color-mix(in srgb,var(--hint) 16%,transparent)}.progress i{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7768ff,#1dd5e6,#5ef3a5);transition:width 1s ease}.target-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:13px}.target-entry input{min-width:0;width:100%;height:46px;padding:0 12px;border:1px solid color-mix(in srgb,var(--hint) 25%,transparent);border-radius:13px;color:var(--text);background:var(--bg);font:inherit;font-size:16px}.target-entry button{min-height:46px;padding:0 15px;border:0;border-radius:13px;color:#fff;background:linear-gradient(135deg,#7568ff,#16c7d9);font:inherit;font-weight:800}.target-note{min-height:18px;margin-top:8px;color:var(--hint);font-size:12px}.action{position:sticky;bottom:max(7px,env(safe-area-inset-bottom));width:100%;min-height:52px;margin-top:14px;border:0;border-radius:17px;color:var(--tg-theme-button-text-color,#fff);background:linear-gradient(135deg,#ff557e,#815cff);box-shadow:0 14px 34px rgba(139,83,255,.28);font:inherit;font-size:16px;font-weight:850}.empty{padding:28px 18px;text-align:center;color:var(--hint)}.error{color:#ff7777}
-</style></head><body><div class="wrap"><div id="loading" class="loading"><div class="spinner"></div>Opening your wallet…</div><div id="error" class="error hidden"></div><main id="content" class="hidden"><div class="head"><div class="title"><small>SwapDate</small><h1>My Wallet</h1></div><button id="refresh" class="refresh" type="button">↻</button></div><section class="hero"><div id="heroLabel" class="hero-label">Combined balance</div><div class="balance"><span id="heroBalance">0.00</span> <small>USDT</small></div><div id="chips" class="chips"></div></section><div class="section">Quick view</div><div id="quick" class="grid"></div><div id="roles"></div><div id="targetPlan"></div><button id="withdraw" class="action hidden" type="button">💸 Request Withdrawal</button></main></div>
+</style></head><body><div class="wrap"><div id="loading" class="loading"><div class="spinner"></div>Opening your wallet…</div><div id="error" class="error hidden"></div><main id="content" class="hidden"><div class="head"><div class="title"><small>SwapDate</small><h1>My Wallet</h1></div><button id="refresh" class="refresh" type="button">↻</button></div><section class="hero"><div id="heroLabel" class="hero-label">Combined balance</div><div class="balance"><span id="heroBalance">0.00</span> <small>LP</small></div><div id="chips" class="chips"></div></section><div class="section">Quick view</div><div id="quick" class="grid"></div><div id="roles"></div><div id="targetPlan"></div><button id="withdraw" class="action hidden" type="button">💸 Request Withdrawal</button></main></div>
 <script>
-const tg=window.Telegram.WebApp;tg.ready();tg.expand();const token=new URLSearchParams(location.search).get('token')||'',loading=document.getElementById('loading'),content=document.getElementById('content'),error=document.getElementById('error'),withdraw=document.getElementById('withdraw');const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v||0));function card(icon,value,label,wide=''){return `<div class="card ${wide}"><div class="icon">${icon}</div><b>${money(value)} USDT</b><span>${label}</span></div>`}function row(label,value){return `<div class="row"><span>${label}</span><b>${value}</b></div>`}async function load(){loading.classList.remove('hidden');content.classList.add('hidden');error.classList.add('hidden');try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);const response=await fetch('/api/wallet',{method:'POST',body:form}),data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load wallet');document.getElementById('heroLabel').textContent=data.hero_label;document.getElementById('heroBalance').textContent=money(data.hero_balance);document.getElementById('chips').innerHTML=data.roles.map(role=>`<span class="chip">${role}</span>`).join('')||'<span class="chip">No wallet yet</span>';document.getElementById('quick').innerHTML=card('💸',data.pending_withdrawals,'Pending withdrawals');let roles='';if(data.swapper){roles+=`<div class="section">Swapper wallet</div><section class="role"><div class="role-head"><strong>🔄 Swapper</strong><div class="role-balance">${money(data.swapper.balance)} USDT</div></div><div class="rows"></div></section>`}if(data.date_creator){roles+=`<div class="section">Date Creator wallet</div><section class="role"><div class="role-head"><strong>📅 Date Creator</strong><div class="role-balance">${money(data.date_creator.available)} USDT</div></div><div class="rows">${row('Available now',money(data.date_creator.available)+' USDT')}${row('Frozen cycle bonus · 1.5%',money(data.date_creator.cycle_frozen)+' USDT')}${row('Frozen 90-day reward · 2%',money(data.date_creator.loyalty_frozen)+' USDT')}${row('Started',data.date_creator.started)}</div></section>`}document.getElementById('roles').innerHTML=roles||'<div class="empty">No wallet activity yet. Your wallet will appear after the first balance operation.</div>';withdraw.classList.toggle('hidden',!data.can_withdraw);loading.classList.add('hidden');content.classList.remove('hidden')}catch(e){loading.classList.add('hidden');error.textContent=e.message;error.classList.remove('hidden')}}document.getElementById('refresh').addEventListener('click',load);withdraw.addEventListener('click',()=>{withdraw.disabled=true;withdraw.textContent='Opening withdrawal…';tg.sendData(JSON.stringify({type:'wallet_withdrawal'}));setTimeout(()=>tg.close(),220)});load();
+const tg=window.Telegram.WebApp;tg.ready();tg.expand();const token=new URLSearchParams(location.search).get('token')||'',loading=document.getElementById('loading'),content=document.getElementById('content'),error=document.getElementById('error'),withdraw=document.getElementById('withdraw');const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v||0));function card(icon,value,label,wide=''){return `<div class="card ${wide}"><div class="icon">${icon}</div><b>${money(value)} LP</b><span>${label}</span></div>`}function row(label,value){return `<div class="row"><span>${label}</span><b>${value}</b></div>`}async function load(){loading.classList.remove('hidden');content.classList.add('hidden');error.classList.add('hidden');try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);const response=await fetch('/api/wallet',{method:'POST',body:form}),data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load wallet');document.getElementById('heroLabel').textContent=data.hero_label;document.getElementById('heroBalance').textContent=money(data.hero_balance);document.getElementById('chips').innerHTML=data.roles.map(role=>`<span class="chip">${role}</span>`).join('')||'<span class="chip">No wallet yet</span>';document.getElementById('quick').innerHTML=card('💸',data.pending_withdrawals,'Pending withdrawals');let roles='';if(data.swapper){roles+=`<div class="section">Swapper wallet</div><section class="role"><div class="role-head"><strong>🔄 Swapper</strong><div class="role-balance">${money(data.swapper.balance)} LP</div></div><div class="rows"></div></section>`}if(data.date_creator){roles+=`<div class="section">Date Creator wallet</div><section class="role"><div class="role-head"><strong>📅 Date Creator</strong><div class="role-balance">${money(data.date_creator.available)} LP</div></div><div class="rows">${row('Available now',money(data.date_creator.available)+' LP')}${row('Frozen cycle bonus · 1.5%',money(data.date_creator.cycle_frozen)+' LP')}${row('Frozen 90-day reward · 2%',money(data.date_creator.loyalty_frozen)+' LP')}${row('Started',data.date_creator.started)}</div></section>`}document.getElementById('roles').innerHTML=roles||'<div class="empty">No wallet activity yet. Your wallet will appear after the first balance operation.</div>';withdraw.classList.toggle('hidden',!data.can_withdraw);loading.classList.add('hidden');content.classList.remove('hidden')}catch(e){loading.classList.add('hidden');error.textContent=e.message;error.classList.remove('hidden')}}document.getElementById('refresh').addEventListener('click',load);withdraw.addEventListener('click',()=>{withdraw.disabled=true;withdraw.textContent='Opening withdrawal…';tg.sendData(JSON.stringify({type:'wallet_withdrawal'}));setTimeout(()=>tg.close(),220)});load();
 </script><script>
 function personalProgress(data){
   const target=Number(data.next_circle.personal_target), earned=Number(data.swapper.cycle_value);
   if(!Number.isFinite(target)||target<=0||!Number.isFinite(earned))return '';
   const percent=100*earned/target, fill=Math.max(0,Math.min(100,percent));
-  return `<details class="rows" open><summary>Personal progress · ${percent.toFixed(1)}%</summary><progress aria-label="Personal target progress" max="100" value="${fill}" style="width:100%;accent-color:var(--tg-theme-button-color,#6c63ff)"></progress>${row('Confirmed Value',money(earned)+' USDT')}${row('Remaining',money(Math.max(0,target-earned))+' USDT')}</details>`;
+  return `<details class="rows" open><summary>Personal progress · ${percent.toFixed(1)}%</summary><progress aria-label="Personal target progress" max="100" value="${fill}" style="width:100%;accent-color:var(--tg-theme-button-color,#6c63ff)"></progress>${row('Confirmed Value',money(earned)+' LP')}${row('Remaining',money(Math.max(0,target-earned))+' LP')}</details>`;
 }
-async function loadTargetPlan(){try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);const response=await fetch('/api/wallet',{method:'POST',body:form}),data=await response.json();if(!response.ok||!data.next_circle){document.getElementById('targetPlan').innerHTML='';return}document.getElementById('targetPlan').innerHTML=`<div class="section">Current Circle plan</div><section class="role"><div class="role-head"><strong>🎯 Personal Target</strong><div class="role-balance">${money(data.next_circle.personal_target)} USDT</div></div><div class="rows">${row('Current Circle',data.next_circle.label)}${row('Swappers joined',String(data.next_circle.contributors))}</div>${personalProgress(data)}<div class="target-entry"><input id="personalTarget" type="number" min="0.01" max="10000000" step="0.01" inputmode="decimal" placeholder="Your target in USDT" value="${Number(data.next_circle.personal_target)>0?data.next_circle.personal_target:''}"><button id="saveTarget" type="button" onclick="savePersonalTarget()">${Number(data.next_circle.personal_target)>0?'✏️ Update':'➕ Add'} Target</button></div><div id="targetNote" class="target-note">Your target counts toward the current Circle team target immediately.</div></section>`}catch(e){document.getElementById('targetPlan').innerHTML=''}}async function savePersonalTarget(){const input=document.getElementById('personalTarget'),button=document.getElementById('saveTarget'),note=document.getElementById('targetNote'),amount=input?.value.trim();if(!amount||Number(amount)<=0){note.textContent='Enter a positive target amount.';return}button.disabled=true;button.textContent='Saving…';note.textContent='';try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);form.append('amount',amount);const response=await fetch('/api/wallet/personal-target',{method:'POST',body:form}),result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save target');note.textContent='✅ Personal target saved.';tg.HapticFeedback?.notificationOccurred('success');setTimeout(loadTargetPlan,650)}catch(e){note.textContent=e.message;button.disabled=false;button.textContent='🎯 Save Target'}}document.getElementById('refresh').addEventListener('click',loadTargetPlan);setTimeout(loadTargetPlan,250);
+async function loadTargetPlan(){try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);const response=await fetch('/api/wallet',{method:'POST',body:form}),data=await response.json();if(!response.ok||!data.next_circle){document.getElementById('targetPlan').innerHTML='';return}document.getElementById('targetPlan').innerHTML=`<div class="section">Current Circle plan</div><section class="role"><div class="role-head"><strong>🎯 Personal Target</strong><div class="role-balance">${money(data.next_circle.personal_target)} LP</div></div><div class="rows">${row('Current Circle',data.next_circle.label)}${row('Swappers joined',String(data.next_circle.contributors))}</div>${personalProgress(data)}<div class="target-entry"><input id="personalTarget" type="number" min="0.01" max="10000000" step="0.01" inputmode="decimal" placeholder="Your target in LP" value="${Number(data.next_circle.personal_target)>0?data.next_circle.personal_target:''}"><button id="saveTarget" type="button" onclick="savePersonalTarget()">${Number(data.next_circle.personal_target)>0?'✏️ Update':'➕ Add'} Target</button></div><div id="targetNote" class="target-note">Your target counts toward the current Circle team target immediately.</div></section>`}catch(e){document.getElementById('targetPlan').innerHTML=''}}async function savePersonalTarget(){const input=document.getElementById('personalTarget'),button=document.getElementById('saveTarget'),note=document.getElementById('targetNote'),amount=input?.value.trim();if(!amount||Number(amount)<=0){note.textContent='Enter a positive target amount.';return}button.disabled=true;button.textContent='Saving…';note.textContent='';try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);form.append('amount',amount);const response=await fetch('/api/wallet/personal-target',{method:'POST',body:form}),result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save target');note.textContent='✅ Personal target saved.';tg.HapticFeedback?.notificationOccurred('success');setTimeout(loadTargetPlan,650)}catch(e){note.textContent=e.message;button.disabled=false;button.textContent='🎯 Save Target'}}document.getElementById('refresh').addEventListener('click',loadTargetPlan);setTimeout(loadTargetPlan,250);
 </script></body></html>""", 200, {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}
 
 
@@ -5976,7 +5976,7 @@ def wallet_personal_target_api():
         except (InvalidOperation, ValueError):
             raise ValueError("Enter a valid personal target")
         if amount <= 0 or amount > Decimal("10000000"):
-            raise ValueError("Personal target must be between 0.01 and 10,000,000 USDT")
+            raise ValueError("Personal target must be between 0.01 and 10,000,000 LP")
         target_cycle_start, target_cycle_end = date_creator_cycle_bounds()
         conn = get_conn()
         cur = conn.cursor()
@@ -6049,8 +6049,8 @@ def wallet_personal_target_api():
         notify_admin(
             f"🎯 Personal target updated\n"
             f"Swapper: {user_id}\n"
-            f"Personal target: {format_money(amount)} USDT\n"
-            f"Current Circle team target: {format_money(combined)} USDT\n"
+            f"Personal target: {format_money(amount)} LP\n"
+            f"Current Circle team target: {format_money(combined)} LP\n"
             f"Contributors: {int(contributors or 0)}"
         )
         return jsonify(
@@ -6461,7 +6461,7 @@ def cycle_progress_page():
 :root{color-scheme:light dark;--accent:var(--tg-theme-button-color,#6c63ff);--text:var(--tg-theme-text-color,#f7f7fb);--hint:var(--tg-theme-hint-color,#a6a7b7);--card:var(--tg-theme-secondary-bg-color,#171925);--bg:var(--tg-theme-bg-color,#0d0e16)}*{box-sizing:border-box}body{min-height:100vh;margin:0;padding:18px 16px calc(28px + env(safe-area-inset-bottom));overflow-x:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:radial-gradient(circle at 20% 0%,color-mix(in srgb,var(--accent) 27%,transparent),transparent 35%),radial-gradient(circle at 100% 35%,rgba(41,203,255,.16),transparent 38%),var(--bg)}.wrap{width:min(100%,480px);margin:auto}.hero{text-align:center}.eyebrow{display:inline-flex;gap:7px;align-items:center;padding:7px 12px;border:1px solid color-mix(in srgb,var(--accent) 38%,transparent);border-radius:999px;color:var(--hint);background:color-mix(in srgb,var(--card) 80%,transparent);font-size:12px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}.hero h1{margin:13px 0 5px;font-size:27px;letter-spacing:-.04em}.cycle{color:var(--hint);font-size:14px}.ring-wrap{position:relative;width:270px;height:270px;margin:22px auto 18px;filter:drop-shadow(0 22px 35px color-mix(in srgb,var(--accent) 25%,transparent))}.ring{width:100%;height:100%;transform:rotate(-90deg)}.track,.progress{fill:none;stroke-width:15}.track{stroke:color-mix(in srgb,var(--hint) 17%,transparent)}.progress{stroke:url(#gradient);stroke-linecap:round;stroke-dasharray:691.15;stroke-dashoffset:691.15;transition:stroke-dashoffset 1.35s cubic-bezier(.2,.85,.25,1)}.ring-core{position:absolute;inset:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,var(--accent) 24%,transparent);border-radius:50%;background:linear-gradient(145deg,color-mix(in srgb,var(--card) 92%,white 4%),color-mix(in srgb,var(--bg) 94%,black));box-shadow:inset 0 0 34px color-mix(in srgb,var(--accent) 12%,transparent)}.percent{font-size:48px;font-weight:850;line-height:1;letter-spacing:-.06em}.label{margin-top:8px;color:var(--hint);font-size:13px;font-weight:650}.pulse{position:absolute;inset:-5px;border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);border-radius:50%;animation:pulse 2.5s ease-out infinite}@keyframes pulse{0%{transform:scale(.94);opacity:.7}75%,100%{transform:scale(1.08);opacity:0}}.money{margin:0 0 16px;text-align:center;font-size:19px;font-weight:800}.money span{color:var(--hint);font-weight:600}.bar{height:10px;overflow:hidden;border-radius:99px;background:color-mix(in srgb,var(--hint) 16%,transparent)}.bar>i{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7b61ff,#23d5ff,#56f39a);box-shadow:0 0 14px color-mix(in srgb,var(--accent) 55%,transparent);transition:width 1.25s cubic-bezier(.2,.85,.25,1)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.card{padding:15px;border:1px solid color-mix(in srgb,var(--hint) 13%,transparent);border-radius:18px;background:linear-gradient(145deg,color-mix(in srgb,var(--card) 96%,white 2%),color-mix(in srgb,var(--card) 88%,transparent));box-shadow:0 10px 28px rgba(0,0,0,.12)}.card b{display:block;margin-bottom:6px;font-size:19px}.card small{color:var(--hint);font-size:12px}.wide{grid-column:1/-1;display:flex;justify-content:space-between;gap:10px;align-items:center}.countdown{text-align:right;font-variant-numeric:tabular-nums}.status{margin-top:12px;padding:14px 15px;border-radius:17px;text-align:center;font-weight:750;background:color-mix(in srgb,var(--accent) 14%,var(--card));border:1px solid color-mix(in srgb,var(--accent) 26%,transparent)}.info{margin:13px 5px 0;color:var(--hint);font-size:12px;line-height:1.5;text-align:center}.loading,.error{padding:70px 18px;text-align:center}.spinner{width:44px;height:44px;margin:0 auto 16px;border:4px solid color-mix(in srgb,var(--hint) 20%,transparent);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.error{color:#ff7676}.hidden{display:none}.spark{position:fixed;z-index:-1;width:5px;height:5px;border-radius:50%;background:#56f39a;animation:float 5s ease-in-out infinite}@keyframes float{50%{transform:translateY(-28px) scale(1.5);opacity:.35}}
 </style></head><body><div class="wrap"><div id="loading" class="loading"><div class="spinner"></div>Calculating Circle 1…</div><div id="error" class="error hidden"></div><main id="content" class="hidden"><section class="hero"><div class="eyebrow">⚡ Circle 1 · live target</div><h1>Circle 1 Progress</h1><div id="cycle" class="cycle"></div></section><div class="ring-wrap"><div class="pulse"></div><svg class="ring" viewBox="0 0 250 250" aria-label="Circle 1 completion"><defs><linearGradient id="gradient"><stop offset="0%" stop-color="#7b61ff"/><stop offset="55%" stop-color="#23d5ff"/><stop offset="100%" stop-color="#56f39a"/></linearGradient></defs><circle class="track" cx="125" cy="125" r="110"/><circle id="ring" class="progress" cx="125" cy="125" r="110"/></svg><div class="ring-core"><div id="percent" class="percent">0%</div><div class="label">TARGET COMPLETE</div></div></div><div class="bar"><i id="bar"></i></div><div class="grid"><div class="card"><b id="values">—</b><small>confirmed Value Dates</small></div><div class="card wide"><div><b id="days">—</b><small>time left in Circle 1</small></div><div id="countdown" class="countdown">—</div></div><div class="card wide"><div><b id="pace">—</b><small id="paceNote">schedule status</small></div></div></div><div id="status" class="status"></div><p class="info">The schedule assumes the target is completed evenly throughout Circle 1 (8→8). Data updates after every confirmed Value.</p></main></div>
 <script>
-const tg=window.Telegram.WebApp;tg.ready();tg.expand();const token=new URLSearchParams(location.search).get('token')||'';const $=id=>document.getElementById(id);function money(v){return new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v)+' USDT'}function post(){const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);return fetch('/api/cycle-progress',{method:'POST',body:form}).then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||`Request failed (${r.status})`);return data})}function tick(end){const render=()=>{const s=Math.max(0,Math.floor((new Date(end)-Date.now())/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);$('days').textContent=d+' days';$('countdown').textContent=`${String(h).padStart(2,'0')}h ${String(m).padStart(2,'0')}m`};render();setInterval(render,30000)}post().then(data=>{$('loading').classList.add('hidden');$('content').classList.remove('hidden');$('cycle').textContent=data.cycle_label;$('values').textContent=data.value_dates;$('pace').textContent=data.target_set?`${data.pace_ahead?'🟢 Ahead':'🔴 Behind'} ${money(Math.abs(data.pace_difference))}`:'—';$('paceNote').textContent=data.target_set?`Expected now: ${money(data.expected_value)} (${data.expected_percent}%)`:'schedule status';const visual=Math.min(100,Math.max(0,data.percent));requestAnimationFrame(()=>{ $('ring').style.strokeDashoffset=691.15*(1-visual/100);$('bar').style.width=visual+'%';let n=0;const timer=setInterval(()=>{n=Math.min(data.percent,n+Math.max(.3,data.percent/45));$('percent').textContent=n.toFixed(n<10?1:0)+'%';if(n>=data.percent)clearInterval(timer)},24)});$('status').textContent=data.status_text;tick(data.cycle_end);for(let i=0;i<12;i++){const s=document.createElement('i');s.className='spark';s.style.left=(Math.random()*100)+'vw';s.style.top=(15+Math.random()*75)+'vh';s.style.animationDelay=(Math.random()*4)+'s';document.body.appendChild(s)}}).catch(e=>{$('loading').classList.add('hidden');$('error').classList.remove('hidden');$('error').textContent=e.message});
+const tg=window.Telegram.WebApp;tg.ready();tg.expand();const token=new URLSearchParams(location.search).get('token')||'';const $=id=>document.getElementById(id);function money(v){return new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v)+' LP'}function post(){const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);return fetch('/api/cycle-progress',{method:'POST',body:form}).then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||`Request failed (${r.status})`);return data})}function tick(end){const render=()=>{const s=Math.max(0,Math.floor((new Date(end)-Date.now())/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);$('days').textContent=d+' days';$('countdown').textContent=`${String(h).padStart(2,'0')}h ${String(m).padStart(2,'0')}m`};render();setInterval(render,30000)}post().then(data=>{$('loading').classList.add('hidden');$('content').classList.remove('hidden');$('cycle').textContent=data.cycle_label;$('values').textContent=data.value_dates;$('pace').textContent=data.target_set?`${data.pace_ahead?'🟢 Ahead':'🔴 Behind'} ${money(Math.abs(data.pace_difference))}`:'—';$('paceNote').textContent=data.target_set?`Expected now: ${money(data.expected_value)} (${data.expected_percent}%)`:'schedule status';const visual=Math.min(100,Math.max(0,data.percent));requestAnimationFrame(()=>{ $('ring').style.strokeDashoffset=691.15*(1-visual/100);$('bar').style.width=visual+'%';let n=0;const timer=setInterval(()=>{n=Math.min(data.percent,n+Math.max(.3,data.percent/45));$('percent').textContent=n.toFixed(n<10?1:0)+'%';if(n>=data.percent)clearInterval(timer)},24)});$('status').textContent=data.status_text;tick(data.cycle_end);for(let i=0;i<12;i++){const s=document.createElement('i');s.className='spark';s.style.left=(Math.random()*100)+'vw';s.style.top=(15+Math.random()*75)+'vh';s.style.animationDelay=(Math.random()*4)+'s';document.body.appendChild(s)}}).catch(e=>{$('loading').classList.add('hidden');$('error').classList.remove('hidden');$('error').textContent=e.message});
 </script>
 </body></html>""", 200, {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}
 
@@ -6631,13 +6631,13 @@ const tg=window.Telegram.WebApp;tg.ready();tg.expand();const accessToken=new URL
 const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;monthInput.value=today.slice(0,7);endInput.value=today;const weekAgo=new Date(now);weekAgo.setDate(now.getDate()-7);startInput.value=`${weekAgo.getFullYear()}-${String(weekAgo.getMonth()+1).padStart(2,'0')}-${String(weekAgo.getDate()).padStart(2,'0')}`;
 function esc(value){return String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 function postForm(url,form){return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('POST',url);xhr.onload=()=>{let result={};try{result=JSON.parse(xhr.responseText||'{}')}catch(_){result={error:'Invalid server response'}}if(xhr.status>=200&&xhr.status<300)resolve(result);else reject(new Error(result.error||`Request failed (${xhr.status})`))};xhr.onerror=()=>reject(new Error('Connection failed. Reopen the Mini App and try again.'));xhr.send(form)})}
-function giftCard(item){return `<div class="lead"><b>🎁 #${esc(item.id)} · ${esc(item.gift)} USDT</b><br>Client: ${esc(item.contact)}<br>Date Creator: ${esc(item.operator)}<br>Persona: ${esc(item.persona)}<br>Swapper: ${esc(item.swapper)}<br><span class="muted">Confirmed: ${esc(item.event_at)}</span></div>`}
+function giftCard(item){return `<div class="lead"><b>🎁 #${esc(item.id)} · ${esc(item.gift)} LP</b><br>Client: ${esc(item.contact)}<br>Date Creator: ${esc(item.operator)}<br>Persona: ${esc(item.persona)}<br>Swapper: ${esc(item.swapper)}<br><span class="muted">Confirmed: ${esc(item.event_at)}</span></div>`}
 function disputeCard(item){return `<div class="lead"><b>⚠️ #${esc(item.id)}</b><br>Client: ${esc(item.contact)}<br>Date Creator: ${esc(item.operator)}<br>Persona: ${esc(item.persona)}<br>Swapper: ${esc(item.swapper)}<br>Reason: ${esc(item.reason)}<br><span class="muted">Opened: ${esc(item.event_at)}</span></div>`}
 function chart(days){const max=Math.max(1,...days.flatMap(day=>[day.gifts,day.disputes])),width=Math.max(720,days.length*34),height=value=>value?Math.max(4,value/max*115):0;return `<div class="chart-wrap"><div class="chart" style="min-width:${width}px">${days.map(day=>`<div class="day" title="${esc(day.date)}: ${day.gifts} Value, ${day.disputes} Dispute"><div class="bars"><div class="bar-col"><span class="count">${day.gifts||''}</span><div class="bar gift" style="height:${height(day.gifts)}px"></div></div><div class="bar-col"><span class="count">${day.disputes||''}</span><div class="bar dispute" style="height:${height(day.disputes)}px"></div></div></div><small>${esc(day.label)}</small></div>`).join('')}</div><div class="legend"><span><i class="gift"></i>Value</span><span><i class="dispute"></i>Dispute</span></div><div class="chart-note">Daily results by date</div></div>`}
 function fillSelect(select,items,allLabel){const selected=select.value;select.innerHTML=`<option value="">${allLabel}</option>`+items.map(item=>`<option value="${esc(item.value)}">${esc(item.label)}</option>`).join('');if([...select.options].some(option=>option.value===selected))select.value=selected}
-const helpCopy={leads:['All Date leads','Date Requests created during the selected period after applying the Date Creator, Swapper and Persona filters.'],gifts:['Value Dates','Date Requests whose Value was confirmed during the selected period. The USDT value is the sum of their final Value amounts.'],disputes:['Disputes','Requests where a Dispute was opened during the selected period after applying the selected filters.'],conversion:['Value conversion','Value Dates divided by Date Requests created in the selected period, multiplied by 100.'],bestDay:['Best day','The calendar date with the highest number of Date Requests created in the selected period.'],bestHour:['Best hour','The one-hour interval with the highest number of Date Requests created. Time is shown in Israel time.'],chart:['Work by days','For every date, green shows confirmed Values and red shows opened Disputes. Numbers above the bars are daily totals.']};
+const helpCopy={leads:['All Date leads','Date Requests created during the selected period after applying the Date Creator, Swapper and Persona filters.'],gifts:['Value Dates','Date Requests whose Value was confirmed during the selected period. The LP value is the sum of their final Value amounts.'],disputes:['Disputes','Requests where a Dispute was opened during the selected period after applying the selected filters.'],conversion:['Value conversion','Value Dates divided by Date Requests created in the selected period, multiplied by 100.'],bestDay:['Best day','The calendar date with the highest number of Date Requests created in the selected period.'],bestHour:['Best hour','The one-hour interval with the highest number of Date Requests created. Time is shown in Israel time.'],chart:['Work by days','For every date, green shows confirmed Values and red shows opened Disputes. Numbers above the bars are daily totals.']};
 function info(key,extra=''){return `<button type="button" class="info ${extra}" data-help="${key}" aria-label="How this is calculated">i</button>`}
-async function load(){error.textContent='';content.innerHTML='<div class="empty">Loading…</div>';try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',accessToken);form.append('mode',modeInput.value);form.append('month',monthInput.value);form.append('start_date',startInput.value);form.append('end_date',endInput.value);form.append('operator',operatorInput.value);form.append('swapper',swapperInput.value);form.append('persona',personaInput.value);const data=await postForm('/api/monthly-leads',form);fillSelect(operatorInput,data.filters.operators,'All Date Creators');fillSelect(swapperInput,data.filters.swappers,'All Swappers');fillSelect(personaInput,data.filters.personas,'All Personas');content.innerHTML=`<div class="empty">Period: ${esc(data.cycle_label)}</div><div class="summary"><div class="stat">${info('leads')}<strong>${data.overall.total_leads}</strong>All Date leads</div><div class="stat">${info('gifts')}<strong>${data.gifts.length}</strong>Value Dates<br><span class="muted">${esc(data.total_gift)} USDT</span></div><div class="stat">${info('disputes')}<strong>${data.disputes.length}</strong>Disputes</div><div class="stat">${info('conversion')}<strong>${esc(data.overall.conversion)}%</strong>Value conversion</div><div class="stat">${info('bestDay')}<strong>${esc(data.overall.best_day)}</strong>Best day<br><span class="muted">${data.overall.best_day_count} leads</span></div><div class="stat">${info('bestHour')}<strong>${esc(data.overall.best_hour)}</strong>Best hour<br><span class="muted">${data.overall.best_hour_count} leads</span></div></div><h2 class="section">📊 Work by days ${info('chart','section-info')}</h2>${chart(data.daily)}<h2 class="section">🎁 Value Dates</h2>${data.gifts.length?data.gifts.map(giftCard).join(''):'<div class="empty">No Values</div>'}<h2 class="section">⚠️ Dispute leads</h2>${data.disputes.length?data.disputes.map(disputeCard).join(''):'<div class="empty">No Disputes</div>'}`}catch(e){content.innerHTML='';error.textContent=e.message}}
+async function load(){error.textContent='';content.innerHTML='<div class="empty">Loading…</div>';try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',accessToken);form.append('mode',modeInput.value);form.append('month',monthInput.value);form.append('start_date',startInput.value);form.append('end_date',endInput.value);form.append('operator',operatorInput.value);form.append('swapper',swapperInput.value);form.append('persona',personaInput.value);const data=await postForm('/api/monthly-leads',form);fillSelect(operatorInput,data.filters.operators,'All Date Creators');fillSelect(swapperInput,data.filters.swappers,'All Swappers');fillSelect(personaInput,data.filters.personas,'All Personas');content.innerHTML=`<div class="empty">Period: ${esc(data.cycle_label)}</div><div class="summary"><div class="stat">${info('leads')}<strong>${data.overall.total_leads}</strong>All Date leads</div><div class="stat">${info('gifts')}<strong>${data.gifts.length}</strong>Value Dates<br><span class="muted">${esc(data.total_gift)} LP</span></div><div class="stat">${info('disputes')}<strong>${data.disputes.length}</strong>Disputes</div><div class="stat">${info('conversion')}<strong>${esc(data.overall.conversion)}%</strong>Value conversion</div><div class="stat">${info('bestDay')}<strong>${esc(data.overall.best_day)}</strong>Best day<br><span class="muted">${data.overall.best_day_count} leads</span></div><div class="stat">${info('bestHour')}<strong>${esc(data.overall.best_hour)}</strong>Best hour<br><span class="muted">${data.overall.best_hour_count} leads</span></div></div><h2 class="section">📊 Work by days ${info('chart','section-info')}</h2>${chart(data.daily)}<h2 class="section">🎁 Value Dates</h2>${data.gifts.length?data.gifts.map(giftCard).join(''):'<div class="empty">No Values</div>'}<h2 class="section">⚠️ Dispute leads</h2>${data.disputes.length?data.disputes.map(disputeCard).join(''):'<div class="empty">No Disputes</div>'}`}catch(e){content.innerHTML='';error.textContent=e.message}}
 const help=document.getElementById('help'),helpTitle=document.getElementById('helpTitle'),helpText=document.getElementById('helpText');function closeHelp(){help.classList.add('hidden')}content.addEventListener('click',event=>{const button=event.target.closest('.info');if(!button)return;const copy=helpCopy[button.dataset.help];if(!copy)return;helpTitle.textContent=copy[0];helpText.textContent=copy[1];help.classList.remove('hidden')});document.getElementById('helpClose').addEventListener('click',closeHelp);help.addEventListener('click',event=>{if(event.target===help)closeHelp()});
 modeInput.addEventListener('change',()=>{const custom=modeInput.value==='custom';monthInput.classList.toggle('hidden',custom);customInput.classList.toggle('hidden',!custom)});document.getElementById('load').addEventListener('click',load);load();
 </script></body></html>""", 200, {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}
@@ -7399,7 +7399,7 @@ def create_date_page():
     <label class="field" for="contact">Mate</label>
     <input id="contact" type="text" maxlength="200" placeholder="Phone, @username or Mate" autocomplete="off">
 
-    <label class="field" for="price">Value (USDT)</label>
+    <label class="field" for="price">Value (LP)</label>
     <input id="price" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="288">
 
     <label class="field">Format</label>
@@ -7776,8 +7776,8 @@ def send_low_balance_reminders():
                         telegram_id,
                         f"""🚨 Hey, Swapper! Your wallet has started a diet 🥲
 
-💼 Balance: {format_money(balance)} USDT
-🎯 Minimum comfortable balance: {format_money(LOW_BALANCE_THRESHOLD)} USDT
+💼 Balance: {format_money(balance)} LP
+🎯 Minimum comfortable balance: {format_money(LOW_BALANCE_THRESHOLD)} LP
 
 Time to feed the wallet before it starts asking other wallets for snacks 🍔💸
 Please contact an admin to top up your balance.""",
@@ -7890,13 +7890,13 @@ try:
         actor_display="System correction requested by admin",
     )
     if correction_904["new_balance"] is not None:
-        log("ORDER 904 GIFT CORRECTED", "1500.00 USDT")
+        log("ORDER 904 GIFT CORRECTED", "1500.00 LP")
 except Exception as e:
     log("ORDER 904 GIFT CORRECTION ERROR", repr(e))
     notify_admin(f"❌ ORDER 904 VALUE CORRECTION ERROR: {repr(e)}")
 try:
     if apply_order_904_duplicate_charge_fix():
-        log("ORDER 904 DUPLICATE GIFT REFUND APPLIED", "900.00 USDT")
+        log("ORDER 904 DUPLICATE GIFT REFUND APPLIED", "900.00 LP")
 except Exception as e:
     log("ORDER 904 DUPLICATE GIFT REFUND ERROR", repr(e))
     notify_admin(f"❌ ORDER 904 DUPLICATE VALUE REFUND ERROR: {repr(e)}")
