@@ -5951,6 +5951,7 @@ def wallet_api():
                     "target_set": target > 0,
                     "target_source": target_source,
                     "target_contributors": target_contributors,
+                    "deadline": cycle_end.isoformat(),
                     "value_dates": int(value_dates or 0),
                 }
                 if is_cycle_participant(user_id) else None
@@ -5974,7 +5975,6 @@ def wallet_personal_target_api():
                 str(request.form.get("amount", "")).strip().replace(",", ".")
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         except (InvalidOperation, ValueError):
-                    "deadline": cycle_end.isoformat(),
             raise ValueError("Enter a valid personal target")
         if amount <= 0 or amount > Decimal("10000000"):
             raise ValueError("Personal target must be between 0.01 and 10,000,000 LP")
