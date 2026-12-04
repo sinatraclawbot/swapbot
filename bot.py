@@ -2708,6 +2708,64 @@ def broadcast_circle_1_members_once():
     log("CIRCLE 1 MEMBERS SENT", f"sent={sent}", f"failed={failed}")
 
 
+def send_registered_announcement(message, once_key=None):
+    from html import escape
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT telegram_id FROM masters WHERE is_active
+                UNION SELECT client_telegram_id FROM orders
+                UNION SELECT telegram_id FROM date_creator_wallets
+                UNION SELECT telegram_id FROM cycle_participants WHERE is_active
+            """)
+            users = {int(row[0]) for row in cur.fetchall() if row[0] and row[0] > 0}
+            users.update(FULL_ADMIN_IDS)
+            if once_key:
+                cur.execute("""
+                    INSERT INTO app_settings (setting_key, setting_value)
+                    VALUES (%s,'sending') ON CONFLICT DO NOTHING RETURNING 1
+                """, (once_key,))
+                if not cur.fetchone():
+                    return None
+        conn.commit()
+    finally:
+        conn.close()
+    sent = 0
+    for user_id in sorted(users):
+        try:
+            bot.send_message(user_id, escape(message), parse_mode="HTML")
+            sent += 1
+        except Exception:
+            pass
+        time.sleep(0.08)
+    summary = f"Broadcast complete: {sent} delivered, {len(users)-sent} failed."
+    log(summary)
+    return summary
+
+
+@bot.message_handler(commands=["broadcast"], chat_types=["private"])
+def admin_broadcast(message):
+    if not message.from_user or message.from_user.id not in FULL_ADMIN_IDS:
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2 or not 1 <= len(parts[1].strip()) <= 4000:
+        bot.reply_to(message, "Usage: /broadcast Your announcement (up to 4000 characters)")
+        return
+    bot.reply_to(message, send_registered_announcement(parts[1].strip()))
+
+
+def broadcast_wallet_update_once():
+    send_registered_announcement(
+        "🎉 Good news: SwapBot just got an update!\n\n"
+        "🔄 Create Date is now Swap.\n"
+        "🎯 Track your progress and see how much time is left in My Wallet.\n\n"
+        "✨ Send /start to refresh your menu and check it out!",
+        once_key="wallet_update_announcement_20261204",
+    )
+
+
 def broadcast_simplified_menu_once():
     """Replace Telegram's cached Reply Keyboard after the requested menu cleanup."""
     setting_key = "simplified_menu_stats_history_removed_v1"
@@ -7910,6 +7968,7 @@ except Exception as e:
     notify_admin(f"❌ REMOVE SWAPPER 8649754773 ERROR: {repr(e)}")
 threading.Thread(target=setup_webhook, daemon=True).start()
 threading.Thread(target=run_simplified_menu_broadcast, daemon=True).start()
+threading.Thread(target=broadcast_wallet_update_once, daemon=True).start()
 threading.Thread(target=broadcast_circle_1_members_once, daemon=True).start()
 threading.Thread(target=broadcast_cycle_progress_invitation, daemon=True).start()
 threading.Thread(target=run_cycle_balance_sprint_broadcast, daemon=True).start()
