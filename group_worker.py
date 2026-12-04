@@ -3,6 +3,7 @@ import asyncio
 import io
 import threading
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 import psycopg2
 from telethon import TelegramClient
 from telethon.sessions import StringSession
@@ -19,11 +20,13 @@ from telethon.tl.functions.messages import (
 )
 from telethon.tl.types import ChatAdminRights, InputChannel, PeerChannel
 
-TG_API_ID_RAW = os.getenv("TG_API_ID")
-TG_API_HASH = os.getenv("TG_API_HASH")
-TG_SESSION_STRING = os.getenv("TG_SESSION_STRING")
-DATABASE_URL = os.getenv("DATABASE_URL")
-BOT_USERNAME = os.getenv("BOT_USERNAME")  # example: Swapdatebot
+IS_STAGING = os.getenv("SWAPBOT_ENV") == "staging"
+CONFIG_PREFIX = "STAGING_" if IS_STAGING else ""
+TG_API_ID_RAW = os.getenv(CONFIG_PREFIX + "TG_API_ID")
+TG_API_HASH = os.getenv(CONFIG_PREFIX + "TG_API_HASH")
+TG_SESSION_STRING = os.getenv(CONFIG_PREFIX + "TG_SESSION_STRING")
+DATABASE_URL = os.getenv(CONFIG_PREFIX + "DATABASE_URL")
+BOT_USERNAME = os.getenv(CONFIG_PREFIX + "BOT_USERNAME")
 
 if not TG_API_ID_RAW:
     raise RuntimeError("TG_API_ID is not set")
@@ -33,6 +36,8 @@ if not TG_SESSION_STRING:
     raise RuntimeError("TG_SESSION_STRING is not set")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set")
+if IS_STAGING and urlsplit(DATABASE_URL).path != "/swapbot_staging":
+    raise RuntimeError("Staging requires a database named swapbot_staging")
 
 TG_API_ID = int(TG_API_ID_RAW)
 archive_channel_lock = threading.Lock()

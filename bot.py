@@ -22,6 +22,7 @@ from telebot.types import (
     WebAppInfo,
 )
 from group_worker import (
+    IS_STAGING,
     cleanup_archive_channels,
     create_order_group,
     delete_order_group,
@@ -33,14 +34,14 @@ from group_worker import (
     send_withdrawal_to_channel,
 )
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-DATABASE_URL = os.getenv("DATABASE_URL")
-RENDER_EXTERNAL_URL = os.getenv("RENDER_EXTERNAL_URL")
-ADMIN_CHANNEL_ID = os.getenv("ADMIN_CHANNEL_ID")
-ANALYTICS_API_TOKEN = os.getenv("ANALYTICS_API_TOKEN")
-ADMIN_TELEGRAM_ID_RAW = os.getenv("ADMIN_TELEGRAM_ID")
+BOT_TOKEN = os.getenv("STAGING_BOT_TOKEN" if IS_STAGING else "BOT_TOKEN")
+DATABASE_URL = os.getenv("STAGING_DATABASE_URL" if IS_STAGING else "DATABASE_URL")
+RENDER_EXTERNAL_URL = os.getenv("STAGING_EXTERNAL_URL" if IS_STAGING else "RENDER_EXTERNAL_URL")
+ADMIN_CHANNEL_ID = None if IS_STAGING else os.getenv("ADMIN_CHANNEL_ID")
+ANALYTICS_API_TOKEN = None if IS_STAGING else os.getenv("ANALYTICS_API_TOKEN")
+ADMIN_TELEGRAM_ID_RAW = os.getenv("STAGING_ADMIN_TELEGRAM_ID" if IS_STAGING else "ADMIN_TELEGRAM_ID")
 ADMIN_TELEGRAM_ID = int(ADMIN_TELEGRAM_ID_RAW) if ADMIN_TELEGRAM_ID_RAW else None
-FULL_ADMIN_IDS = {5411302547, 1287765735}
+FULL_ADMIN_IDS = set() if IS_STAGING else {5411302547, 1287765735}
 if ADMIN_TELEGRAM_ID is not None:
     FULL_ADMIN_IDS.add(ADMIN_TELEGRAM_ID)
 
@@ -51,13 +52,42 @@ if not DATABASE_URL:
 if not RENDER_EXTERNAL_URL:
     raise RuntimeError("RENDER_EXTERNAL_URL is not set")
 
-WEBHOOK_PATH_SECRET = hashlib.sha256(BOT_TOKEN.encode("utf-8")).hexdigest()[:32]
+def signing_key_from_env(name):
+    configured = os.getenv(name)
+    if configured is None:
+        return BOT_TOKEN.encode("utf-8")  # Legacy compatibility until cutover.
+    if len(configured.encode("utf-8")) < 32 or configured == BOT_TOKEN:
+        raise RuntimeError(f"{name} must be an independent random signing key")
+    return configured.encode("utf-8")
+
+
+WEBAPP_SIGNING_KEY = signing_key_from_env("WEBAPP_SIGNING_KEY")
+ANALYTICS_SIGNING_KEY = signing_key_from_env("ANALYTICS_SIGNING_KEY")
+if WEBAPP_SIGNING_KEY == ANALYTICS_SIGNING_KEY and WEBAPP_SIGNING_KEY != BOT_TOKEN.encode("utf-8"):
+    raise RuntimeError("Mini App and analytics signing keys must be distinct")
+
+WEBHOOK_HEADER_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET")
+WEBHOOK_PATH_SECRET = os.getenv("TELEGRAM_WEBHOOK_PATH_SECRET") or hashlib.sha256(
+    BOT_TOKEN.encode("utf-8")
+).hexdigest()[:32]
 WEBHOOK_URL = f"{RENDER_EXTERNAL_URL}/webhook/{WEBHOOK_PATH_SECRET}"
 WHITELIST_PATH = os.path.join(os.path.dirname(__file__), "whitelist_hashes.txt")
 
 bot = telebot.TeleBot(BOT_TOKEN)
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 7 * 1024 * 1024
+
+
+@app.after_request
+def protect_sensitive_responses(response):
+    # Mini App launch links can carry bearer credentials while legacy clients
+    # are supported. Keep them out of downstream referrers and shared caches.
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 user_data = {}
 admin_topups = {}
 pending_disputes = {}
@@ -105,6 +135,8 @@ def contact_fingerprint(normalized_phone):
 
 
 def load_whitelisted_fingerprints():
+    if IS_STAGING:
+        return set()
     try:
         with open(WHITELIST_PATH, "r", encoding="utf-8") as whitelist_file:
             return sorted({line.strip() for line in whitelist_file if line.strip()})
@@ -1688,7 +1720,7 @@ def create_webapp_access_token(user_id, ttl_seconds=3600):
     expires_at = int(time.time()) + ttl_seconds
     payload = f"{int(user_id)}:{expires_at}"
     signature = hmac.new(
-        BOT_TOKEN.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+        WEBAPP_SIGNING_KEY, payload.encode("utf-8"), hashlib.sha256
     ).hexdigest()
     return f"{int(user_id)}.{expires_at}.{signature}"
 
@@ -1702,9 +1734,9 @@ def verify_webapp_access_token(token):
         raise ValueError("Mini App authorization is missing")
     payload = f"{user_id}:{expires_at}"
     expected_signature = hmac.new(
-        BOT_TOKEN.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+        WEBAPP_SIGNING_KEY, payload.encode("utf-8"), hashlib.sha256
     ).hexdigest()
-    if not hmac.compare_digest(expected_signature, received_signature):
+    if not hmac.compare_digest(expected_signature.encode("ascii"), received_signature.encode("utf-8")):
         raise ValueError("Mini App authorization is invalid")
     if expires_at < int(time.time()):
         raise ValueError("Mini App authorization expired. Reopen the bot menu.")
@@ -1729,8 +1761,8 @@ def analytics_api_authorized():
     if not supplied_token:
         return False
     if ANALYTICS_API_TOKEN and hmac.compare_digest(
-        supplied_token,
-        ANALYTICS_API_TOKEN,
+        supplied_token.encode("utf-8"),
+        ANALYTICS_API_TOKEN.encode("utf-8"),
     ):
         return True
     try:
@@ -1743,16 +1775,16 @@ def analytics_api_authorized():
         return False
     payload = f"analytics:{admin_id}:{expires_at}"
     expected_signature = hmac.new(
-        BOT_TOKEN.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+        ANALYTICS_SIGNING_KEY, payload.encode("utf-8"), hashlib.sha256
     ).hexdigest()
-    return hmac.compare_digest(expected_signature, received_signature)
+    return hmac.compare_digest(expected_signature.encode("ascii"), received_signature.encode("utf-8"))
 
 
 def create_analytics_access_token(admin_id, ttl_seconds=30 * 24 * 60 * 60):
     expires_at = int(time.time()) + ttl_seconds
     payload = f"analytics:{int(admin_id)}:{expires_at}"
     signature = hmac.new(
-        BOT_TOKEN.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+        ANALYTICS_SIGNING_KEY, payload.encode("utf-8"), hashlib.sha256
     ).hexdigest()
     return f"{int(admin_id)}.{expires_at}.{signature}", expires_at
 
@@ -7772,21 +7804,25 @@ def index():
 
 @app.route(f"/webhook/{WEBHOOK_PATH_SECRET}", methods=["POST"])
 def webhook():
+    if WEBHOOK_HEADER_SECRET:
+        supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not hmac.compare_digest(supplied_secret.encode("utf-8"), WEBHOOK_HEADER_SECRET.encode("utf-8")):
+            return "Forbidden", 403
     try:
         json_str = request.get_data().decode("utf-8")
         update = telebot.types.Update.de_json(json_str)
         bot.process_new_updates([update])
     except Exception as e:
-        log("WEBHOOK ERROR", repr(e))
-        notify_admin(f"❌ WEBHOOK ERROR: {repr(e)}")
+        log("WEBHOOK ERROR", type(e).__name__)
     return "OK", 200
 
 
 def setup_webhook(max_attempts=12, retry_delay=10):
     for attempt in range(1, max_attempts + 1):
         try:
-            bot.remove_webhook()
-            bot.set_webhook(url=WEBHOOK_URL)
+            options = {"secret_token": WEBHOOK_HEADER_SECRET} if WEBHOOK_HEADER_SECRET else {}
+            if not bot.set_webhook(url=WEBHOOK_URL, **options):
+                raise RuntimeError("Telegram rejected webhook registration")
             log("WEBHOOK SET", f"attempt {attempt}")
             notify_admin("✅ Swapbot restarted and webhook is set")
             return
@@ -7794,7 +7830,7 @@ def setup_webhook(max_attempts=12, retry_delay=10):
             log(
                 "SET WEBHOOK ERROR",
                 f"attempt {attempt}/{max_attempts}",
-                repr(e),
+                type(e).__name__,
             )
             if attempt < max_attempts:
                 time.sleep(retry_delay)
@@ -7937,53 +7973,54 @@ Please check the chat and update the status — this lead is starting to feel fo
 
 
 ensure_balance_schema()
-try:
-    migrated_targets = migrate_recent_targets_to_current_cycle_once()
-    if migrated_targets:
-        log("PERSONAL TARGETS MOVED TO CURRENT CIRCLE", migrated_targets)
-        notify_admin(
-            f"✅ {migrated_targets} personal target(s) moved to the current Circle. "
-            "The combined team target was recalculated."
+if not IS_STAGING:
+    try:
+        migrated_targets = migrate_recent_targets_to_current_cycle_once()
+        if migrated_targets:
+            log("PERSONAL TARGETS MOVED TO CURRENT CIRCLE", migrated_targets)
+            notify_admin(
+                f"✅ {migrated_targets} personal target(s) moved to the current Circle. "
+                "The combined team target was recalculated."
+            )
+    except Exception as e:
+        log("PERSONAL TARGET CURRENT CIRCLE MIGRATION ERROR", repr(e))
+        notify_admin(f"❌ PERSONAL TARGET MIGRATION ERROR: {repr(e)}")
+    try:
+        bootstrap_notified_cycle_participants()
+    except Exception as e:
+        log("CYCLE PARTICIPANTS BOOTSTRAP ERROR", repr(e))
+        notify_admin(f"❌ CYCLE PARTICIPANTS BOOTSTRAP ERROR: {repr(e)}")
+    try:
+        correction_904 = correct_gift_amount(
+            904,
+            Decimal("1500.00"),
+            actor_display="System correction requested by admin",
         )
-except Exception as e:
-    log("PERSONAL TARGET CURRENT CIRCLE MIGRATION ERROR", repr(e))
-    notify_admin(f"❌ PERSONAL TARGET MIGRATION ERROR: {repr(e)}")
-try:
-    bootstrap_notified_cycle_participants()
-except Exception as e:
-    log("CYCLE PARTICIPANTS BOOTSTRAP ERROR", repr(e))
-    notify_admin(f"❌ CYCLE PARTICIPANTS BOOTSTRAP ERROR: {repr(e)}")
-try:
-    correction_904 = correct_gift_amount(
-        904,
-        Decimal("1500.00"),
-        actor_display="System correction requested by admin",
-    )
-    if correction_904["new_balance"] is not None:
-        log("ORDER 904 GIFT CORRECTED", "1500.00 LP")
-except Exception as e:
-    log("ORDER 904 GIFT CORRECTION ERROR", repr(e))
-    notify_admin(f"❌ ORDER 904 VALUE CORRECTION ERROR: {repr(e)}")
-try:
-    if apply_order_904_duplicate_charge_fix():
-        log("ORDER 904 DUPLICATE GIFT REFUND APPLIED", "900.00 LP")
-except Exception as e:
-    log("ORDER 904 DUPLICATE GIFT REFUND ERROR", repr(e))
-    notify_admin(f"❌ ORDER 904 DUPLICATE VALUE REFUND ERROR: {repr(e)}")
-try:
-    if remove_swapper_8649754773_once():
-        log("SWAPPER REMOVED", 8649754773)
-        notify_admin("✅ Swapper 8649754773 removed from active Swappers")
-except Exception as e:
-    log("REMOVE SWAPPER 8649754773 ERROR", repr(e))
-    notify_admin(f"❌ REMOVE SWAPPER 8649754773 ERROR: {repr(e)}")
+        if correction_904["new_balance"] is not None:
+            log("ORDER 904 GIFT CORRECTED", "1500.00 LP")
+    except Exception as e:
+        log("ORDER 904 GIFT CORRECTION ERROR", repr(e))
+        notify_admin(f"❌ ORDER 904 VALUE CORRECTION ERROR: {repr(e)}")
+    try:
+        if apply_order_904_duplicate_charge_fix():
+            log("ORDER 904 DUPLICATE GIFT REFUND APPLIED", "900.00 LP")
+    except Exception as e:
+        log("ORDER 904 DUPLICATE GIFT REFUND ERROR", repr(e))
+        notify_admin(f"❌ ORDER 904 DUPLICATE VALUE REFUND ERROR: {repr(e)}")
+    try:
+        if remove_swapper_8649754773_once():
+            log("SWAPPER REMOVED", 8649754773)
+            notify_admin("✅ Swapper 8649754773 removed from active Swappers")
+    except Exception as e:
+        log("REMOVE SWAPPER 8649754773 ERROR", repr(e))
+        notify_admin(f"❌ REMOVE SWAPPER 8649754773 ERROR: {repr(e)}")
+    threading.Thread(target=run_simplified_menu_broadcast, daemon=True).start()
+    threading.Thread(target=broadcast_wallet_update_once, daemon=True).start()
+    threading.Thread(target=broadcast_circle_1_members_once, daemon=True).start()
+    threading.Thread(target=broadcast_cycle_progress_invitation, daemon=True).start()
+    threading.Thread(target=run_cycle_balance_sprint_broadcast, daemon=True).start()
+    threading.Thread(target=run_swapper_admin_cycle_sprint_broadcast, daemon=True).start()
 threading.Thread(target=setup_webhook, daemon=True).start()
-threading.Thread(target=run_simplified_menu_broadcast, daemon=True).start()
-threading.Thread(target=broadcast_wallet_update_once, daemon=True).start()
-threading.Thread(target=broadcast_circle_1_members_once, daemon=True).start()
-threading.Thread(target=broadcast_cycle_progress_invitation, daemon=True).start()
-threading.Thread(target=run_cycle_balance_sprint_broadcast, daemon=True).start()
-threading.Thread(target=run_swapper_admin_cycle_sprint_broadcast, daemon=True).start()
 threading.Thread(target=send_low_balance_reminders, daemon=True).start()
 threading.Thread(target=send_unresolved_lead_reminders, daemon=True).start()
 threading.Thread(target=date_creator_reward_worker, daemon=True).start()
