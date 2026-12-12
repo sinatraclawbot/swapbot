@@ -5843,33 +5843,57 @@ def wallet_page():
 </style></head><body><div class="wrap"><div id="loading" class="loading"><div class="spinner"></div>Opening your wallet…</div><div id="error" class="error hidden"></div><main id="content" class="hidden"><div class="head"><div class="title"><small>SwapDate</small><h1>My Wallet</h1></div><button id="refresh" class="refresh" type="button">↻</button></div><section class="hero"><div id="heroLabel" class="hero-label">Combined balance</div><div class="balance"><span id="heroBalance">0.00</span> <small>LP</small></div><div id="chips" class="chips"></div></section><div class="section">Quick view</div><div id="quick" class="grid"></div><div id="roles"></div><section id="myTargetPanel" class="role hidden"><strong>🎯 My Target</strong><p id="myTargetDeadline"></p><p id="myTargetPace"></p><p id="myTargetPercent"></p><progress id="myTargetBar" aria-label="My Target progress" max="100" value="0" style="width:100%;accent-color:var(--tg-theme-button-color,#6c63ff)"></progress></section><div id="targetPlan"></div><button id="withdraw" class="action hidden" type="button">💸 Request Withdrawal</button></main></div>
 <script>
 let targetDeadlineTimer;
-function updateTargetDeadline(circle){
-  const {deadline,start,percent,target_set}=circle;
-  clearInterval(targetDeadlineTimer);
-  const end=new Date(deadline), node=document.getElementById('myTargetDeadline');
-  if(!deadline||!Number.isFinite(end.getTime())){node.textContent='';return}
-  const label=end.toLocaleString('en-GB',{timeZone:'Asia/Jerusalem',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
-  const tick=()=>{const mins=Math.max(0,Math.ceil((end-Date.now())/60000));node.textContent='Deadline: '+label+' · '+(mins?Math.floor(mins/1440)+'d '+Math.floor(mins%1440/60)+'h '+mins%60+'m left':'Cycle ended');};
-  const pace=document.getElementById('myTargetPace'), begins=new Date(start);
-  pace.textContent='';
-  const update=()=>{
-    tick();
-    if(!target_set||!start||!(end>begins))return;
-    const expected=100*Math.min(1,Math.max(0,(Date.now()-begins)/(end-begins)));
-    const delta=Number(percent)-expected, gap=Math.abs(delta).toFixed(1);
-    pace.textContent=gap==='0.0'?'🟢 On pace':(delta>0?'🟢 Ahead':'🟠 Behind')+' by '+gap+' percentage points';
-  };
-  update();targetDeadlineTimer=setInterval(update,1000);
-}
-const tg=window.Telegram.WebApp;tg.ready();tg.expand();const token=new URLSearchParams(location.search).get('token')||'',loading=document.getElementById('loading'),content=document.getElementById('content'),error=document.getElementById('error'),withdraw=document.getElementById('withdraw');const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v||0));function card(icon,value,label,wide=''){return `<div class="card ${wide}"><div class="icon">${icon}</div><b>${money(value)} LP</b><span>${label}</span></div>`}function row(label,value){return `<div class="row"><span>${label}</span><b>${value}</b></div>`}async function load(){loading.classList.remove('hidden');content.classList.add('hidden');error.classList.add('hidden');try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);const response=await fetch('/api/wallet',{method:'POST',body:form}),data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load wallet');document.getElementById('heroLabel').textContent=data.hero_label;document.getElementById('heroBalance').textContent=money(data.hero_balance);document.getElementById('chips').innerHTML=data.roles.map(role=>`<span class="chip">${role}</span>`).join('')||'<span class="chip">No wallet yet</span>';document.getElementById('quick').innerHTML=card('💸',data.pending_withdrawals,'Pending withdrawals');let roles='';if(data.swapper){roles+=`<div class="section">Swapper wallet</div><section class="role"><div class="role-head"><strong>🔄 Swapper</strong><div class="role-balance">${money(data.swapper.balance)} LP</div></div><div class="rows"></div></section>`}if(data.date_creator){roles+=`<div class="section">Date Creator wallet</div><section class="role"><div class="role-head"><strong>📅 Date Creator</strong><div class="role-balance">${money(data.date_creator.available)} LP</div></div><div class="rows">${row('Available now',money(data.date_creator.available)+' LP')}${row('Frozen cycle bonus · 1.5%',money(data.date_creator.cycle_frozen)+' LP')}${row('Frozen 90-day reward · 2%',money(data.date_creator.loyalty_frozen)+' LP')}${row('Started',data.date_creator.started)}</div></section>`}document.getElementById('roles').innerHTML=roles||'<div class="empty">No wallet activity yet. Your wallet will appear after the first balance operation.</div>';const targetPanel=document.getElementById('myTargetPanel');targetPanel.classList.toggle('hidden',!data.circle);if(data.circle){updateTargetDeadline(data.circle);const pct=Number(data.circle.percent)||0;document.getElementById('myTargetPercent').textContent=data.circle.target_set?pct.toFixed(1)+'% complete':'Target not set';document.getElementById('myTargetBar').value=Math.max(0,Math.min(100,pct));}withdraw.classList.toggle('hidden',!data.can_withdraw);loading.classList.add('hidden');content.classList.remove('hidden')}catch(e){loading.classList.add('hidden');error.textContent=e.message;error.classList.remove('hidden')}}document.getElementById('refresh').addEventListener('click',load);withdraw.addEventListener('click',()=>{withdraw.disabled=true;withdraw.textContent='Opening withdrawal…';tg.sendData(JSON.stringify({type:'wallet_withdrawal'}));setTimeout(()=>tg.close(),220)});load();
+const tg=window.Telegram.WebApp;tg.ready();tg.expand();const token=new URLSearchParams(location.search).get('token')||'',loading=document.getElementById('loading'),content=document.getElementById('content'),error=document.getElementById('error'),withdraw=document.getElementById('withdraw');const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v||0));function card(icon,value,label,wide=''){return `<div class="card ${wide}"><div class="icon">${icon}</div><b>${money(value)} LP</b><span>${label}</span></div>`}function row(label,value){return `<div class="row"><span>${label}</span><b>${value}</b></div>`}async function load(){loading.classList.remove('hidden');content.classList.add('hidden');error.classList.add('hidden');try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);const response=await fetch('/api/wallet',{method:'POST',body:form}),data=await response.json();if(!response.ok)throw new Error(data.error||'Could not load wallet');document.getElementById('heroLabel').textContent=data.hero_label;document.getElementById('heroBalance').textContent=money(data.hero_balance);document.getElementById('chips').innerHTML=data.roles.map(role=>`<span class="chip">${role}</span>`).join('')||'<span class="chip">No wallet yet</span>';document.getElementById('quick').innerHTML=card('💸',data.pending_withdrawals,'Pending withdrawals');let roles='';if(data.swapper){roles+=`<div class="section">Swapper wallet</div><section class="role"><div class="role-head"><strong>🔄 Swapper</strong><div class="role-balance">${money(data.swapper.balance)} LP</div></div><div class="rows"></div></section>`}if(data.date_creator){roles+=`<div class="section">Date Creator wallet</div><section class="role"><div class="role-head"><strong>📅 Date Creator</strong><div class="role-balance">${money(data.date_creator.available)} LP</div></div><div class="rows">${row('Available now',money(data.date_creator.available)+' LP')}${row('Frozen cycle bonus · 1.5%',money(data.date_creator.cycle_frozen)+' LP')}${row('Frozen 90-day reward · 2%',money(data.date_creator.loyalty_frozen)+' LP')}${row('Started',data.date_creator.started)}</div></section>`}document.getElementById('roles').innerHTML=roles||'<div class="empty">No wallet activity yet. Your wallet will appear after the first balance operation.</div>';renderWalletTargets(data);renderTargetPlan(data);withdraw.classList.toggle('hidden',!data.can_withdraw);loading.classList.add('hidden');content.classList.remove('hidden')}catch(e){loading.classList.add('hidden');error.textContent=e.message;error.classList.remove('hidden')}}document.getElementById('refresh').addEventListener('click',load);withdraw.addEventListener('click',()=>{withdraw.disabled=true;withdraw.textContent='Opening withdrawal…';tg.sendData(JSON.stringify({type:'wallet_withdrawal'}));setTimeout(()=>tg.close(),220)});
 </script><script>
-function personalProgress(data){
-  const target=Number(data.next_circle.personal_target), earned=Number(data.swapper.cycle_value);
-  if(!Number.isFinite(target)||target<=0||!Number.isFinite(earned))return '';
-  const percent=100*earned/target, fill=Math.max(0,Math.min(100,percent));
-  return `<details class="rows" open><summary>Personal progress · ${percent.toFixed(1)}%</summary><progress aria-label="Personal target progress" max="100" value="${fill}" style="width:100%;accent-color:var(--tg-theme-button-color,#6c63ff)"></progress>${row('Confirmed Value',money(earned)+' LP')}${row('Remaining',money(Math.max(0,target-earned))+' LP')}</details>`;
+function renderWalletTargets(data){
+  const panel=document.getElementById('myTargetPanel');
+  panel.classList.toggle('hidden',!data.next_circle&&!data.circle);
+  const plans=[
+    ['My Target', data.next_circle && Number(data.next_circle.personal_target)>0
+      ? 100*Number(data.swapper.cycle_value)/Number(data.next_circle.personal_target) : null, !!data.next_circle],
+    ['Circle Target',data.circle?.target_set ? Number(data.circle.percent) : null, !!data.circle]
+  ];
+  const clock=data.circle||data.next_circle;
+  panel.replaceChildren();
+  const deadline=document.createElement('p');
+  deadline.id='myTargetDeadline';
+  panel.append(deadline);
+  const paces=[];
+  for(const [label,percent,visible] of plans){
+    if(!visible)continue;
+    const title=document.createElement('strong');
+    title.textContent=(label==='My Target'?'🎯 ':'🤝 ')+label;
+    const status=document.createElement('p');
+    const active=percent!==null&&Number.isFinite(percent);
+    status.textContent=active?percent.toFixed(1)+'% complete':'Target not set';
+    const bar=document.createElement('progress');
+    bar.max=100;
+    bar.value=active?Math.max(0,Math.min(100,percent)):0;
+    bar.style.width='100%';
+    bar.style.accentColor=label==='My Target'?'var(--tg-theme-button-color,#6c63ff)':'#19a987';
+    bar.setAttribute('aria-label',label+' progress');
+    const pace=document.createElement('p');
+    panel.append(title,status,bar,pace);
+    if(active)paces.push([pace,percent]);
+  }
+  clearInterval(targetDeadlineTimer);
+  if(!clock)return;
+  const start=new Date(clock.start),end=new Date(clock.deadline);
+  if(!(end>start))return;
+  const label=end.toLocaleString('en-GB',{timeZone:'Asia/Jerusalem',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
+  const tick=()=>{
+    const now=Date.now(),mins=Math.max(0,Math.ceil((end-now)/60000));
+    deadline.textContent='Deadline: '+label+' · '+(mins?Math.floor(mins/1440)+'d '+Math.floor(mins%1440/60)+'h '+mins%60+'m left':'Cycle ended');
+    const expected=100*Math.min(1,Math.max(0,(now-start)/(end-start)));
+    for(const [pace,percent] of paces){
+      const delta=percent-expected,gap=Math.abs(delta).toFixed(1);
+      pace.textContent=gap==='0.0'?'🟢 On pace':(delta>0?'🟢 Ahead':'🟠 Behind')+' by '+gap+' percentage points';
+    }
+  };
+  tick();
+  targetDeadlineTimer=setInterval(tick,1000);
 }
-async function loadTargetPlan(){try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);const response=await fetch('/api/wallet',{method:'POST',body:form}),data=await response.json();if(!response.ok||!data.next_circle){document.getElementById('targetPlan').innerHTML='';return}document.getElementById('targetPlan').innerHTML=`<div class="section">Current Circle plan</div><section class="role"><div class="role-head"><strong>🎯 Personal Target</strong><div class="role-balance">${money(data.next_circle.personal_target)} LP</div></div><div class="rows">${row('Current Circle',data.next_circle.label)}${row('Swappers joined',String(data.next_circle.contributors))}</div>${personalProgress(data)}<div class="target-entry"><input id="personalTarget" type="number" min="0.01" max="10000000" step="0.01" inputmode="decimal" placeholder="Your target in LP" value="${Number(data.next_circle.personal_target)>0?data.next_circle.personal_target:''}"><button id="saveTarget" type="button" onclick="savePersonalTarget()">${Number(data.next_circle.personal_target)>0?'✏️ Update':'➕ Add'} Target</button></div><div id="targetNote" class="target-note">Your target counts toward the current Circle team target immediately.</div></section>`}catch(e){document.getElementById('targetPlan').innerHTML=''}}async function savePersonalTarget(){const input=document.getElementById('personalTarget'),button=document.getElementById('saveTarget'),note=document.getElementById('targetNote'),amount=input?.value.trim();if(!amount||Number(amount)<=0){note.textContent='Enter a positive target amount.';return}button.disabled=true;button.textContent='Saving…';note.textContent='';try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);form.append('amount',amount);const response=await fetch('/api/wallet/personal-target',{method:'POST',body:form}),result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save target');note.textContent='✅ Personal target saved.';tg.HapticFeedback?.notificationOccurred('success');setTimeout(loadTargetPlan,650)}catch(e){note.textContent=e.message;button.disabled=false;button.textContent='🎯 Save Target'}}document.getElementById('refresh').addEventListener('click',loadTargetPlan);setTimeout(loadTargetPlan,250);
+function renderTargetPlan(data){if(!data.next_circle){document.getElementById('targetPlan').innerHTML='';return}document.getElementById('targetPlan').innerHTML=`<div class="section">Personal Target Settings</div><section class="role"><div class="role-head"><strong>🎯 Personal Target</strong><div class="role-balance">${money(data.next_circle.personal_target)} LP</div></div><div class="rows">${row('Current Circle',data.next_circle.label)}${row('Swappers joined',String(data.next_circle.contributors))}</div><div class="target-entry"><input id="personalTarget" type="number" min="0.01" max="10000000" step="0.01" inputmode="decimal" placeholder="Your target in LP" value="${Number(data.next_circle.personal_target)>0?data.next_circle.personal_target:''}"><button id="saveTarget" type="button" onclick="savePersonalTarget()">${Number(data.next_circle.personal_target)>0?'✏️ Update':'➕ Add'} Target</button></div><div id="targetNote" class="target-note">Your target counts toward the current Circle team target immediately.</div></section>`}async function savePersonalTarget(){const input=document.getElementById('personalTarget'),button=document.getElementById('saveTarget'),note=document.getElementById('targetNote'),amount=input?.value.trim();if(!amount||Number(amount)<=0){note.textContent='Enter a positive target amount.';return}button.disabled=true;button.textContent='Saving…';note.textContent='';try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',token);form.append('amount',amount);const response=await fetch('/api/wallet/personal-target',{method:'POST',body:form}),result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save target');note.textContent='✅ Personal target saved.';tg.HapticFeedback?.notificationOccurred('success');setTimeout(load,650)}catch(e){note.textContent=e.message;button.disabled=false;button.textContent='🎯 Save Target'}}load();
 </script></body></html>""", 200, {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}
 
 
@@ -6037,6 +6061,8 @@ def wallet_api():
                         f"{target_cycle_end.strftime('%d %b %Y')}"
                     ),
                     "personal_target": format_money(personal_target),
+                    "start": target_cycle_start.isoformat(),
+                    "deadline": target_cycle_end.isoformat(),
                     "combined_target": format_money(next_combined_target),
                     "contributors": int(next_target_contributors or 0),
                 }
