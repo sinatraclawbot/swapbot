@@ -204,7 +204,8 @@ def ensure_balance_schema():
             """
             ALTER TABLE masters
             ADD COLUMN IF NOT EXISTS balance NUMERIC(14, 2) NOT NULL DEFAULT 0,
-            ADD COLUMN IF NOT EXISTS last_low_balance_reminder_at TIMESTAMPTZ
+            ADD COLUMN IF NOT EXISTS last_low_balance_reminder_at TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS last_circle_target_reminder_at TIMESTAMPTZ
             """
         )
         cur.execute(
@@ -7864,6 +7865,52 @@ def setup_webhook(max_attempts=12, retry_delay=10):
     notify_admin("❌ Could not set webhook after repeated attempts")
 
 
+def send_missing_circle_target_reminders():
+    cycle_start, cycle_end = date_creator_cycle_bounds()
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE masters
+                SET last_circle_target_reminder_at = NOW()
+                WHERE telegram_id IN (
+                    SELECT m.telegram_id FROM masters m
+                    WHERE m.is_active = TRUE
+                      AND (
+                          m.last_circle_target_reminder_at IS NULL
+                          OR m.last_circle_target_reminder_at < %s
+                          OR m.last_circle_target_reminder_at <= NOW() - INTERVAL '24 hours'
+                      )
+                      AND NOT EXISTS (
+                          SELECT 1 FROM cycle_personal_targets t
+                          WHERE t.telegram_id = m.telegram_id
+                            AND t.target_cycle_start = %s
+                            AND t.target_cycle_end = %s
+                            AND t.target_amount > 0
+                      )
+                    FOR UPDATE OF m SKIP LOCKED
+                )
+                RETURNING telegram_id
+                """,
+                (cycle_start, cycle_start, cycle_end),
+            )
+            recipients = cur.fetchall()
+        conn.commit()
+    finally:
+        conn.close()
+    for (telegram_id,) in recipients:
+        try:
+            bot.send_message(
+                telegram_id,
+                f"🎯 Your target for the {cycle_start:%d %b} → {cycle_end:%d %b} Circle "
+                "is still missing. Open 💼 My Wallet → Add Target and set your goal in LP.",
+            )
+        except Exception as error:
+            log("CIRCLE TARGET REMINDER SEND ERROR", telegram_id, type(error).__name__)
+
+
+
 def send_low_balance_reminders():
     while True:
         conn = None
@@ -7927,6 +7974,10 @@ Please contact an admin to top up your balance.""",
             if conn is not None:
                 conn.close()
 
+        try:
+            send_missing_circle_target_reminders()
+        except Exception as error:
+            log("CIRCLE TARGET REMINDER LOOP ERROR", type(error).__name__)
         time.sleep(LOW_BALANCE_CHECK_INTERVAL_SECONDS)
 
 
