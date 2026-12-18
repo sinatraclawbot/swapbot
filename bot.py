@@ -5849,9 +5849,11 @@ const tg=window.Telegram.WebApp;tg.ready();tg.expand();const token=new URLSearch
 function renderWalletTargets(data){
   const panel=document.getElementById('myTargetPanel');
   panel.classList.toggle('hidden',!data.next_circle&&!data.circle);
+  const personalTarget=Number(data.next_circle?.personal_target||0);
+  const earned=Number(data.swapper?.cycle_value||0);
+  const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const plans=[
-    ['My Target', data.next_circle && Number(data.next_circle.personal_target)>0
-      ? 100*Number(data.swapper.cycle_value)/Number(data.next_circle.personal_target) : null, !!data.next_circle],
+    ['My Target', personalTarget>0 ? 100*earned/personalTarget : null, !!data.next_circle],
     ['Circle Target',data.circle?.target_set ? Number(data.circle.percent) : null, !!data.circle]
   ];
   const clock=data.circle||data.next_circle;
@@ -5862,6 +5864,7 @@ function renderWalletTargets(data){
   const paces=[];
   for(const [label,percent,visible] of plans){
     if(!visible)continue;
+    const personal=label==='My Target';
     const title=document.createElement('strong');
     title.textContent=(label==='My Target'?'🎯 ':'🤝 ')+label;
     const status=document.createElement('p');
@@ -5874,7 +5877,32 @@ function renderWalletTargets(data){
     bar.style.accentColor=label==='My Target'?'var(--tg-theme-button-color,#6c63ff)':'#19a987';
     bar.setAttribute('aria-label',label+' progress');
     const pace=document.createElement('p');
-    panel.append(title,status,bar,pace);
+    panel.append(title,status);
+    if(personal){
+      const reached=active&&earned>=personalTarget;
+      const track=document.createElement('div'), fill=document.createElement('div');
+      track.style.cssText='height:14px;border-radius:999px;overflow:hidden;background:rgba(128,128,128,.22)';
+      track.setAttribute('role','progressbar');
+      track.setAttribute('aria-label','My Target progress');
+      track.setAttribute('aria-valuenow',String(bar.value));
+      track.setAttribute('aria-valuetext',status.textContent);
+      fill.style.cssText='height:100%;border-radius:inherit;background:linear-gradient(90deg,#7258ff,#26cfab);transform-origin:left';
+      fill.style.width=bar.value+'%';
+      track.append(fill);
+      if(!reduceMotion&&bar.value>0)fill.animate?.([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:850,easing:'cubic-bezier(.16,1,.3,1)'});
+      const amounts=document.createElement('div');
+      amounts.className='rows';
+      amounts.innerHTML=row('⚡ Confirmed Value',money(earned)+' LP')+
+        row('🏁 Left to target',active?money(Math.max(0,personalTarget-earned))+' LP':'Set a target first');
+      const cheer=document.createElement('p');
+      cheer.textContent=reached?'🏆 Target hit! Every extra LP takes you beyond your goal.':
+        active&&percent>=90?'🔥 Final stretch — you’re almost there!':
+        active&&percent>=50?'🚀 Halfway or better. Keep the momentum!':
+        active?'⚡ Every confirmed Value moves you closer.':'🎯 Set your goal to see how much is left.';
+      panel.append(track,amounts,cheer,pace);
+    }else{
+      panel.append(bar,pace);
+    }
     if(active)paces.push([pace,percent]);
   }
   clearInterval(targetDeadlineTimer);
