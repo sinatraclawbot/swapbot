@@ -65,11 +65,11 @@ def dispute_message(row):
     client = f"@{client_username}" if client_username else str(client_telegram_id or "—")
     opened = dispute_opened_at or created_at
     opened_text = opened.strftime("%Y-%m-%d %H:%M") if opened else "—"
-    return f"""⚠️ Dispute — Date Request #{order_id}
+    return f"""⚠️ Dispute — Swap Request #{order_id}
 
 💃 Persona: {persona or '—'}
 🔄 Swapper: {master_telegram_id or '—'}
-👤 Date Creator: {client}
+👤 Swap Creator: {client}
 👤 Mate: {contact_text or '—'}
 📝 Reason: {dispute_comment or '—'}
 🚫 Contact blacklisted: {'YES' if dispute_blacklisted else 'NO'}
@@ -99,16 +99,16 @@ def gift_message(row):
     operator = f"@{client_username}" if client_username else str(client_telegram_id or "—")
     recorded = gift_recorded_at or created_at
     recorded_text = recorded.strftime("%Y-%m-%d %H:%M") if recorded else "—"
-    return f"""🎁 Value — Date Request #{order_id}
+    return f"""🎁 Value — Swap Request #{order_id}
 
 💃 Persona: {persona or '—'}
 🔄 Swapper: {master_telegram_id or '—'}
-👤 Date Creator: {operator}
+👤 Swap Creator: {operator}
 👤 Mate: {contact_text or '—'}
 🏷 Requested Value: {initial_price or 0} LP
 🎁 Final Value: {paid_amount or 0} LP
 💼 Swapper fee: {commission_amount or 0} LP
-📅 Date Creator fee (3%): {creator_immediate_reward or 0} LP
+📅 Swap Creator fee (3%): {creator_immediate_reward or 0} LP
 🧉 Cycle bonus (1.5%, frozen): {creator_cycle_reward or 0} LP
 ⏳ 90-day reward (2%): {creator_loyalty_reward or 0} LP
 👆 Value confirmed by: {gift_actor_name or '—'} (TG ID: {gift_actor_id or '—'})
@@ -303,7 +303,7 @@ def withdrawal_message(row, event=None):
         )
     return f"""{event_title} #{withdrawal_id}
 
-👤 Date Creator ID: {creator_id}
+👤 Swap Creator ID: {creator_id}
 💰 Amount: {amount} LP
 📌 Status: {status}
 🕒 Requested: {requested_text}{review_details}"""
@@ -338,7 +338,7 @@ async def ensure_withdrawal_channel_async():
             result = await client(
                 CreateChannelRequest(
                     title="💸 SwapDate Withdrawals",
-                    about="Private admin group for Date Creator withdrawal requests",
+                    about="Private admin group for Swap Creator withdrawal requests",
                     broadcast=False,
                     megagroup=True,
                 )
@@ -750,12 +750,12 @@ async def create_group_async(order_id):
             title_prefix += "🚫 "
         if is_returning_client:
             title_prefix += "🔁 "
-        title = f"{title_prefix}Date Request #{order_id}"
+        title = f"{title_prefix}Swap Request #{order_id}"
 
         result = await client(
             CreateChannelRequest(
                 title=title,
-                about=f"Private chat for date request #{order_id}",
+                about=f"Private chat for swap request #{order_id}",
                 megagroup=True,
             )
         )
@@ -793,7 +793,7 @@ async def create_group_async(order_id):
         previous_values_label = ""
         if previous_values:
             previous_value_cards = [
-                f"📦 Date #{previous_id}\n"
+                f"📦 Swap #{previous_id}\n"
                 f"📅 {created_at.strftime('%d %b %Y')}\n"
                 f"💃 Persona: {profile_name or 'Unknown'}\n"
                 f"🏷 Initial Value: {initial_value or 0} LP\n"
@@ -802,7 +802,7 @@ async def create_group_async(order_id):
             ]
             previous_values_label = (
                 f"\n\n👤 MATE PROFILE\n"
-                f"Previous Value Dates: {len(previous_values)}\n"
+                f"Previous Value Swaps: {len(previous_values)}\n"
                 "━━━━━━━━━━━━\n"
                 + "\n────────────\n".join(previous_value_cards)
             )
@@ -812,10 +812,10 @@ async def create_group_async(order_id):
             "NO_GIFT": "NO_VALUE",
         }.get(payment_status, payment_status)
         address_label = f"Address: {address_text}\n" if address_text else ""
-        group_message = f"""📦 Date Request #{order_id}
+        group_message = f"""📦 Swap Request #{order_id}
 
 Value: {price} LP
-Date Creator: {client_label}
+Swap Creator: {client_label}
 Mate: {contact_text}
 Format: {format_type}
 {address_label}Time: {time_from}-{time_to}
