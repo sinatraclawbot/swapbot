@@ -32,9 +32,11 @@ def redeem_mate(code):
         })
         response = conn.getresponse()
         if response.status == 200:
-            mate = json.loads(response.read(1024)).get("mate")
+            payload = json.loads(response.read(4096))
+            mate = payload.get("mate")
             if isinstance(mate, str) and re.fullmatch(r"(?:\+[1-9][0-9]{7,14}|@[a-zA-Z0-9_]{4,32})", mate):
-                return mate
+                persona = payload.get("persona")
+                return {"mate": mate, "persona": persona if isinstance(persona, str) else ""}
     except (HTTPException, OSError, ValueError, AttributeError):
         pass
     finally:

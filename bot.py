@@ -7502,10 +7502,10 @@ def voicedate_mate():
     headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
     if IS_STAGING:
         return jsonify(ok=False), 404, headers
-    mate = redeem_mate(request.headers.get("X-Swap-Code", ""))
-    if not mate:
+    payload = redeem_mate(request.headers.get("X-Swap-Code", ""))
+    if not payload:
         return jsonify(ok=False), 410, headers
-    return jsonify(mate=mate), 200, headers
+    return jsonify(payload), 200, headers
 
 
 @app.route("/create-date", methods=["GET"])
@@ -7618,6 +7618,7 @@ def create_date_page():
 
     <label class="field" for="persona">Persona</label>
     <select id="persona"><option value="">Select Persona</option></select>
+    <div class="note" id="personaMatch" role="status" hidden></div>
   </div>
   <div id="error" class="error"></div>
   <button id="create" type="button">🚀 Swap</button>
@@ -7628,6 +7629,38 @@ def create_date_page():
     tg.expand();
     const personas = __PERSONA_OPTIONS__;
     const contactInput = document.getElementById('contact');
+    function closestPersona(source, choices) {
+      if (!source || !choices.length) return '';
+      if (choices.includes(source)) return source;
+      const letters = 'a b v g d e zh z i y k l m n o p r s t u f kh ts ch sh shch - y - e yu ya'.split(' ');
+      const normalize = name => name.toLowerCase().replace(/ё/g,'е').replace(/[а-я]/g,
+        c => letters[c.charCodeAt(0)-1072].replace('-', '')).normalize('NFKD')
+        .replace(/\\p{M}/gu,'').replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();
+      const target = normalize(source);
+      if (!target) return '';
+      function similarity(a, b) {
+        let row = Array.from({length:b.length+1}, (_,i)=>i);
+        for (let i=0; i<a.length; i++) {
+          const next = [i+1];
+          for (let j=0; j<b.length; j++)
+            next.push(Math.min(row[j+1]+1, next[j]+1, row[j]+Number(a[i]!==b[j])));
+          row = next;
+        }
+        return 1 - row[b.length]/Math.max(a.length,b.length);
+      }
+      let best = '', high = -1;
+      for (const choice of choices) {
+        const name = normalize(choice);
+        if (!name) continue;
+        if (name === target) return choice;
+        const full = similarity(target.replaceAll(' ',''),name.replaceAll(' ',''));
+        const shared = target.split(' ').some(word => word.length >= 3 && name.split(' ').includes(word));
+        const firstMatches = target.split(' ')[0] === name.split(' ')[0];
+        const score = shared ? Math.max(full, (firstMatches ? .81 : .68) + .18*full) : full;
+        if (score > high) { high = score; best = choice; }
+      }
+      return best;
+    }
     async function prefillMate() {
       const code = new URLSearchParams(location.search).get('vd');
       if (!code) return;
@@ -7644,6 +7677,18 @@ def create_date_page():
         const data = await result.json();
         if (!data.mate) throw Error();
         contactInput.value = data.mate;
+        if (data.persona && !personaInput.value) {
+          const selected = closestPersona(data.persona, personas);
+          personaInput.value = selected;
+          if (selected !== data.persona) {
+            const note = document.getElementById('personaMatch');
+            note.textContent = selected
+              ? 'В чате «' + data.persona + '». Выбрана похожая персона «' + selected + '». Проверьте перед отправкой.'
+              : 'В чате «' + data.persona + '». Выберите персону вручную.';
+            note.hidden = false;
+            personaInput.addEventListener('change', () => { note.hidden = true; }, {once:true});
+          }
+        }
       } catch {
         error.textContent = 'Не удалось заполнить Mate. Вернитесь в VOICEDATE и нажмите Swap ещё раз или введите контакт вручную.';
       } finally {

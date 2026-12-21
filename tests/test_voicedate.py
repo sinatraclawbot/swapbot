@@ -23,11 +23,13 @@ class MateTests(unittest.TestCase):
         response = conn.getresponse.return_value
         response.status = 200
         response.read.return_value = b'{"mate":"+12025550123"}'
-        self.assertEqual(voicedate.redeem_mate(code), "+12025550123")
+        self.assertEqual(voicedate.redeem_mate(code), {"mate": "+12025550123", "persona": ""})
         conn.request.assert_called_once_with("POST", "/integrations/swap/mate", headers={
             "X-Swap-Code": code,
             "X-Swap-Proof": hmac.new(key, f"redeem:{code}".encode(), hashlib.sha256).hexdigest(),
         })
+        response.read.return_value = b'{"mate":"@demo_user","persona":"Dana Queen","extra":"ignored"}'
+        self.assertEqual(voicedate.redeem_mate(code), {"mate": "@demo_user", "persona": "Dana Queen"})
         response.status = 410
         self.assertIsNone(voicedate.redeem_mate(code))
         response.status = 200
