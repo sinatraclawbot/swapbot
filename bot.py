@@ -1854,10 +1854,12 @@ def canonical_persona_name(value):
 
 def persona_keyboard():
     kb = InlineKeyboardMarkup(row_width=2)
+    active_names = set(load_active_persona_names())
     kb.add(
         *[
             InlineKeyboardButton(label, callback_data=f"persona_{key}")
             for key, label in PERSONA_OPTIONS.items()
+            if label in active_names
         ]
     )
     return kb
@@ -4600,6 +4602,9 @@ def select_persona(call):
     if persona is None or call.from_user.id not in user_data:
         bot.answer_callback_query(call.id, "Persona selection expired. Swap again.", show_alert=True)
         return
+    if persona not in load_active_persona_names():
+        bot.answer_callback_query(call.id, "This Persona is no longer available. Open Swap again.", show_alert=True)
+        return
     bot.answer_callback_query(call.id, f"Persona: {persona}")
     save_order(call.message, persona, call.from_user)
 
@@ -7261,13 +7266,38 @@ h1{margin:0 0 4px;font-size:22px}.sub{margin:0 0 10px;color:var(--tg-theme-hint-
 const tg=window.Telegram.WebApp;tg.ready();tg.expand();
 const accessToken=new URLSearchParams(window.location.search).get('token')||'';
 const personaInput=document.getElementById('persona'),nameInput=document.getElementById('name'),hairInput=document.getElementById('hair'),ageInput=document.getElementById('age'),attitudeInput=document.getElementById('attitude'),attitudeCustomInput=document.getElementById('attitudeCustom'),photosInput=document.getElementById('photos'),photoNote=document.getElementById('photoNote'),error=document.getElementById('error'),saveButton=document.getElementById('save');
+const archiveButton=document.createElement('button');
+archiveButton.type='button';archiveButton.className='hidden';archiveButton.style.position='static';saveButton.after(archiveButton);
+function showArchiveAction(){
+  const item=personas.find(p=>String(p.id)===personaInput.value);
+  archiveButton.classList.toggle('hidden',!item||item.name.trim().toLowerCase()==='personal');
+  archiveButton.textContent=item?.is_active?'📦 Archive Persona':'↩️ Restore Persona';
+}
+personaInput.addEventListener('change',showArchiveAction);
+archiveButton.addEventListener('click',async()=>{
+  const item=personas.find(p=>String(p.id)===personaInput.value);
+  if(!item)return;
+  const action=item.is_active?'Archive':'Restore';
+  if(!window.confirm(action+' '+item.name+'? Existing Swaps will be kept.'))return;
+  error.textContent='';
+  archiveButton.disabled=saveButton.disabled=personaInput.disabled=true;
+  try{
+    const form=new FormData();
+    form.append('init_data',tg.initData);form.append('access_token',accessToken);form.append('action',action.toLowerCase());
+    await postForm(`/api/personas/${item.id}/archive`,form);
+    await loadPersonas();
+    personaInput.value=String(item.id);
+    personaInput.dispatchEvent(new Event('change'));
+  }catch(e){error.textContent=e.message}
+  finally{archiveButton.disabled=saveButton.disabled=personaInput.disabled=false}
+});
 let personas=[];for(let age=18;age<=70;age++)ageInput.add(new Option(String(age),String(age)));
 const presetAttitudes=new Set(['Sassy','Cuddly','Dominant','Ice','Fatal goth','Innocent','Seductive']);function toggleCustomAttitude(){attitudeCustomInput.classList.toggle('hidden',attitudeInput.value!=='Other')}
 function showPersona(){const item=personas.find(p=>String(p.id)===personaInput.value);if(!item)return;nameInput.value=item.name;hairInput.value=item.hair_color||'';ageInput.value=item.age||'';if(item.attitude&&presetAttitudes.has(item.attitude)){attitudeInput.value=item.attitude;attitudeCustomInput.value=''}else if(item.attitude){attitudeInput.value='Other';attitudeCustomInput.value=item.attitude}else{attitudeInput.value='';attitudeCustomInput.value=''}toggleCustomAttitude();photoNote.textContent=`Existing photos: ${item.photo_count}. Choose new photos only to replace them.`;photosInput.value='';}
 personaInput.addEventListener('change',showPersona);
 attitudeInput.addEventListener('change',toggleCustomAttitude);
 function postForm(url,form){return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('POST',url);xhr.onload=()=>{let result={};try{result=JSON.parse(xhr.responseText||'{}')}catch(_){result={error:'Invalid server response'}}if(xhr.status>=200&&xhr.status<300)resolve(result);else reject(new Error(result.error||`Request failed (${xhr.status})`))};xhr.onerror=()=>reject(new Error('Connection failed. Please reopen the Mini App and try again.'));xhr.send(form)})}
-async function loadPersonas(){try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',accessToken);const result=await postForm('/api/personas/manage',form);personas=result.personas;personaInput.innerHTML='<option value="">Select Persona</option>';personas.forEach(item=>personaInput.add(new Option(item.name,String(item.id))))}catch(e){error.textContent=e.message}}
+async function loadPersonas(){try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',accessToken);const result=await postForm('/api/personas/manage',form);personas=result.personas;personaInput.innerHTML='<option value="">Select Persona</option>';personas.forEach(item=>personaInput.add(new Option(item.is_active===false?'📦 Archived · '+item.name:item.name,String(item.id))))}catch(e){error.textContent=e.message}}
 async function decodePhoto(file){if(window.createImageBitmap){try{return await createImageBitmap(file)}catch(_){}}return await new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),image=new Image();image.onload=()=>{URL.revokeObjectURL(url);resolve(image)};image.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('This photo format cannot be opened. Choose another photo.'))};image.src=url})}
 async function compressPhoto(file){const image=await decodePhoto(file),width=image.width||image.naturalWidth,height=image.height||image.naturalHeight,scale=Math.min(1,1280/Math.max(width,height)),canvas=document.createElement('canvas');canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);if(image.close)image.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));if(!blob)throw new Error('Could not process a photo');return blob}
 saveButton.addEventListener('click',async()=>{error.textContent='';const id=personaInput.value,name=nameInput.value.trim(),hair=hairInput.value,age=ageInput.value,attitude=attitudeInput.value==='Other'?attitudeCustomInput.value.trim():attitudeInput.value,files=[...photosInput.files];if(!id){error.textContent='Select a Persona.';return}if(files.length>2){error.textContent='Maximum two photos.';return}saveButton.disabled=true;saveButton.textContent='Saving…';try{const form=new FormData();form.append('init_data',tg.initData);form.append('access_token',accessToken);form.append('name',name);form.append('hair_color',hair);form.append('age',age);form.append('attitude',attitude);for(const file of files)form.append('photos',await compressPhoto(file),'persona.jpg');await postForm(`/api/personas/${id}`,form);saveButton.textContent='✅ Persona updated';setTimeout(()=>tg.close(),700)}catch(e){error.textContent=e.message;saveButton.disabled=false;saveButton.textContent='💾 Save Persona'}});
@@ -7291,14 +7321,14 @@ def manage_personas_api():
                 """
                 SELECT id, name, hair_color, age, attitude,
                        (CASE WHEN photo_1 IS NULL THEN 0 ELSE 1 END +
-                        CASE WHEN photo_2 IS NULL THEN 0 ELSE 1 END) AS photo_count
+                        CASE WHEN photo_2 IS NULL THEN 0 ELSE 1 END) AS photo_count,
+                       is_active
                 FROM personas
-                WHERE is_active = TRUE
-                ORDER BY LOWER(name), id
+                ORDER BY is_active DESC, LOWER(name), id
                 """
             )
             personas = [
-                {"id": row[0], "name": row[1], "hair_color": row[2], "age": row[3], "attitude": row[4], "photo_count": row[5]}
+                {"id": row[0], "name": row[1], "hair_color": row[2], "age": row[3], "attitude": row[4], "photo_count": row[5], "is_active": row[6]}
                 for row in cur.fetchall()
             ]
         finally:
@@ -7310,6 +7340,43 @@ def manage_personas_api():
     except Exception as e:
         log("MANAGE PERSONAS API ERROR", repr(e))
         return jsonify(error="Could not load Personas"), 500
+
+
+@app.route("/api/personas/<int:persona_id>/archive", methods=["POST"])
+def archive_persona_api(persona_id):
+    try:
+        user_id, telegram_user = verify_webapp_request(request.form)
+        if not is_admin(user_id):
+            return jsonify(error="Admin access required"), 403
+        action = request.form.get("action")
+        if action not in ("archive", "restore"):
+            return jsonify(error="Invalid archive action"), 400
+        active = action == "restore"
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT name, is_active FROM personas WHERE id=%s FOR UPDATE", (persona_id,))
+                row = cur.fetchone()
+                if row is None:
+                    return jsonify(error="Persona not found"), 404
+                if row[0].strip().casefold() == "personal":
+                    return jsonify(error="The Personal option cannot be archived or restored"), 400
+                if row[1] != active:
+                    cur.execute("UPDATE personas SET is_active=%s, updated_at=NOW() WHERE id=%s", (active, persona_id))
+                    add_audit(cur, user_id, telegram_user.get("username") or str(user_id),
+                              "RESTORE_PERSONA" if active else "ARCHIVE_PERSONA", "persona", persona_id,
+                              "active" if row[1] else "archived", "active" if active else "archived",
+                              "Changed in Edit Persona")
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify(ok=True, is_active=active)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    except Exception as e:
+        log("PERSONA ARCHIVE API ERROR", type(e).__name__)
+        return jsonify(error="Could not change Persona archive status"), 500
+
 
 
 @app.route("/api/personas/<int:persona_id>", methods=["POST"])
