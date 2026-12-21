@@ -21,6 +21,7 @@ from telebot.types import (
     InlineKeyboardButton,
     WebAppInfo,
 )
+from voicedate import handoff_code, redeem_mate
 from group_worker import (
     IS_STAGING,
     cleanup_archive_channels,
@@ -924,9 +925,14 @@ def parse_admin_balance_command(message, command_name):
     return master_id, amount
 
 
-def main_menu(user_id=None):
+def main_menu(user_id=None, mate_code=None):
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
     persona_token = create_webapp_access_token(user_id, 7 * 24 * 60 * 60) if user_id else ""
+    if mate_code:
+        markup.add(KeyboardButton(
+            "Swap · Mate",
+            web_app=WebAppInfo(url=f"{RENDER_EXTERNAL_URL.rstrip('/')}/create-date?vd={mate_code}"),
+        ))
     markup.add(
         KeyboardButton(
             "Swap",
@@ -1066,6 +1072,21 @@ def create_circle_request_callback(call):
     submit_circle_creation_request(call.from_user, call.message.chat.id)
 
 
+def start_swap_from_chat(message):
+    if IS_STAGING or message.chat.type != "private" or message.chat.id != message.from_user.id:
+        return False
+    code = handoff_code(message.text, message.from_user.id)
+    if not code:
+        return False
+    bot.send_message(
+        message.chat.id,
+        "Нажмите «Swap · Mate» на клавиатуре, чтобы открыть форму с контактом из VOICEDATE. "
+        "Ссылка действует 5 минут и заполняет Mate один раз.",
+        reply_markup=main_menu(message.from_user.id, mate_code=code),
+    )
+    return True
+
+
 def cancel_pending_flow_for_command(message):
     text = (getattr(message, "text", None) or "").strip()
     if not text.startswith("/"):
@@ -1076,6 +1097,8 @@ def cancel_pending_flow_for_command(message):
         log("CLEAR STEP HANDLER ERROR", message.chat.id, repr(error))
     command = text.split()[0].split("@", 1)[0].lower()
     if command == "/start":
+        if start_swap_from_chat(message):
+            return True
         send_main_menu(message.chat.id, "Welcome. Tap 'Swap'")
         send_cycle_progress_button(message.chat.id)
     elif command in ("/cancel", "/menu"):
@@ -2502,6 +2525,8 @@ Balance/debt: {format_money(stats['balance'])} LP"""
 @bot.message_handler(commands=["start"])
 def start(message):
     try:
+        if start_swap_from_chat(message):
+            return True
         send_main_menu(message.chat.id, "Welcome. Tap 'Swap'")
         send_cycle_progress_button(message.chat.id)
     except Exception as e:
@@ -7472,6 +7497,17 @@ def create_persona_api():
         return jsonify(error="Could not create Persona"), 500
 
 
+@app.route("/voicedate/mate", methods=["POST"])
+def voicedate_mate():
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+    if IS_STAGING:
+        return jsonify(ok=False), 404, headers
+    mate = redeem_mate(request.headers.get("X-Swap-Code", ""))
+    if not mate:
+        return jsonify(ok=False), 410, headers
+    return jsonify(mate=mate), 200, headers
+
+
 @app.route("/create-date", methods=["GET"])
 def create_date_page():
     html = """<!doctype html>
@@ -7592,6 +7628,30 @@ def create_date_page():
     tg.expand();
     const personas = __PERSONA_OPTIONS__;
     const contactInput = document.getElementById('contact');
+    async function prefillMate() {
+      const code = new URLSearchParams(location.search).get('vd');
+      if (!code) return;
+      history.replaceState(null, '', location.pathname + location.hash);
+      contactInput.readOnly = true;
+      createButton.disabled = true;
+      contactInput.placeholder = 'Загрузка Mate…';
+      try {
+        const result = await fetch('/voicedate/mate', {
+          method: 'POST', headers: {'X-Swap-Code': code}, cache: 'no-store',
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!result.ok) throw Error();
+        const data = await result.json();
+        if (!data.mate) throw Error();
+        contactInput.value = data.mate;
+      } catch {
+        error.textContent = 'Не удалось заполнить Mate. Вернитесь в VOICEDATE и нажмите Swap ещё раз или введите контакт вручную.';
+      } finally {
+        contactInput.placeholder = 'Phone, @username or Mate';
+        contactInput.readOnly = false;
+        createButton.disabled = false;
+      }
+    }
     const priceInput = document.getElementById('price');
     const addressField = document.getElementById('addressField');
     const addressInput = document.getElementById('address');
@@ -7691,13 +7751,15 @@ def create_date_page():
       setTimeout(() => tg.close(), 180);
     });
     initializeTime();
+    prefillMate();
   </script>
 </body>
 </html>"""
     return html.replace(
         "__PERSONA_OPTIONS__",
-        json.dumps(load_active_persona_names(), ensure_ascii=False),
+        json.dumps(load_active_persona_names(), ensure_ascii=False).replace("<", "\\u003c"),
     ), 200, {
+        "Referrer-Policy": "no-referrer",
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
     }
