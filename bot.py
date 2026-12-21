@@ -1080,7 +1080,7 @@ def start_swap_from_chat(message):
         return False
     bot.send_message(
         message.chat.id,
-        "Нажмите «Swap · Mate» на клавиатуре, чтобы открыть форму с контактом из VOICEDATE. "
+        "Нажмите «Swap · Mate» на клавиатуре, чтобы открыть форму с контактом из Voice. "
         "Ссылка действует 5 минут и заполняет Mate один раз.",
         reply_markup=main_menu(message.from_user.id, mate_code=code),
     )
@@ -7757,7 +7757,7 @@ def create_date_page():
           }
         }
       } catch {
-        error.textContent = 'Не удалось заполнить Mate. Вернитесь в VOICEDATE и нажмите Swap ещё раз или введите контакт вручную.';
+        error.textContent = 'Не удалось заполнить Mate. Вернитесь в Voice и нажмите Swap ещё раз или введите контакт вручную.';
       } finally {
         contactInput.placeholder = 'Phone, @username or Mate';
         contactInput.readOnly = false;
