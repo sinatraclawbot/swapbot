@@ -1,4 +1,5 @@
 import os
+import re
 import hashlib
 import hmac
 import json
@@ -119,6 +120,8 @@ BOT_TIMEZONE = ZoneInfo("Asia/Jerusalem")
 
 
 def normalize_contact_phone(value):
+    if re.fullmatch(r"M[0-9]{6,19}", str(value or "").strip()):
+        return None
     digits = "".join(character for character in str(value or "") if character.isdigit())
     if digits.startswith("00"):
         digits = digits[2:]

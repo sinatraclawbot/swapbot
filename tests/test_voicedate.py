@@ -30,6 +30,8 @@ class MateTests(unittest.TestCase):
         })
         response.read.return_value = b'{"mate":"@demo_user","persona":"Dana Queen","extra":"ignored"}'
         self.assertEqual(voicedate.redeem_mate(code), {"mate": "@demo_user", "persona": "Dana Queen"})
+        response.read.return_value = b'{"mate":"M000023","persona":"Demo"}'
+        self.assertEqual(voicedate.redeem_mate(code), {"mate": "M000023", "persona": "Demo"})
         response.status = 410
         self.assertIsNone(voicedate.redeem_mate(code))
         response.status = 200
