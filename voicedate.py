@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import re
+import time
 from http.client import HTTPException, HTTPSConnection
 
 
@@ -36,7 +37,35 @@ def redeem_mate(code):
             mate = payload.get("mate")
             if isinstance(mate, str) and re.fullmatch(r"(?:\+[1-9][0-9]{7,14}|@[a-zA-Z0-9_]{4,32}|M[0-9]{6,19})", mate):
                 persona = payload.get("persona")
-                return {"mate": mate, "persona": persona if isinstance(persona, str) else ""}
+                result = {"mate": mate, "persona": persona if isinstance(persona, str) else ""}
+                source = payload.get("source")
+                if isinstance(source, str) and re.fullmatch(r"[a-f0-9]{32}\.[a-f0-9]{64}", source):
+                    result["source"] = source
+                return result
+    except (HTTPException, OSError, ValueError, AttributeError):
+        pass
+    finally:
+        conn.close()
+    return None
+
+
+def group_contact(order, actor):
+    key = signing_key()
+    if not key or not order:
+        return None
+    order_id, mate, creator, assigned, persona, source = order
+    body = json.dumps(dict(order=order_id, mate=mate, creator=creator, assigned=int(assigned),
+                           actor=actor, persona=persona, source=source, ts=int(time.time()))).encode()
+    proof = hmac.new(key, b"group:" + body, hashlib.sha256).hexdigest()
+    conn = HTTPSConnection("audiodate-personas.onrender.com", timeout=5)
+    try:
+        conn.request("POST", "/integrations/swap/group-contact", body=body,
+                     headers={"X-Swap-Proof": proof, "Content-Type": "application/json"})
+        response = conn.getresponse()
+        if response.status == 200:
+            value = json.loads(response.read(1024)).get("contact")
+            if isinstance(value, str) and re.fullmatch(r"(?:@[a-zA-Z0-9_]{4,32}|\+[1-9][0-9]{7,14})", value):
+                return value
     except (HTTPException, OSError, ValueError, AttributeError):
         pass
     finally:

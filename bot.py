@@ -22,7 +22,7 @@ from telebot.types import (
     InlineKeyboardButton,
     WebAppInfo,
 )
-from voicedate import handoff_code, redeem_mate
+from voicedate import group_contact, handoff_code, redeem_mate
 from group_worker import (
     IS_STAGING,
     cleanup_archive_channels,
@@ -225,6 +225,7 @@ def ensure_balance_schema():
             ADD COLUMN IF NOT EXISTS dispute_blacklisted BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS dispute_opened_at TIMESTAMPTZ,
             ADD COLUMN IF NOT EXISTS gift_client_will_return BOOLEAN,
+            ADD COLUMN IF NOT EXISTS voice_source TEXT,
             ADD COLUMN IF NOT EXISTS normalized_contact_phone TEXT,
             ADD COLUMN IF NOT EXISTS is_returning_client BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS is_blacklisted_contact BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1556,8 +1557,38 @@ def run_swapper_admin_cycle_sprint_broadcast():
         notify_admin(f"❌ SWAPPER ADMIN CYCLE SPRINT ERROR: {repr(error)}")
 
 
-def order_group_keyboard(order_id: int):
+def request_mate(chat_id, order_id=None):
+    # The stored Telegram group is authoritative. Do not trust a forwarded button.
+    if IS_STAGING or not re.fullmatch(r"-100[0-9]+", str(chat_id)):
+        return None
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """SELECT id, contact_text, client_telegram_id, master_telegram_id, profile_name, voice_source
+               FROM orders WHERE tg_group_id IN (%s, %s) AND order_status = 'IN_CHAT'
+               AND master_telegram_id IS NOT NULL LIMIT 2""",
+            (int(chat_id), int(str(chat_id)[4:])),
+        )
+        rows = cur.fetchall()
+        cur.close()
+    finally:
+        conn.close()
+    if len(rows) != 1 or (order_id is not None and rows[0][0] != order_id):
+        return None
+    row = rows[0]
+    return row if row[5] != "" and re.fullmatch(r"M[0-9]{6,18}", row[1] or "") else None
+
+
+def order_group_keyboard(order_id: int, group_id=None):
     kb = InlineKeyboardMarkup()
+    if group_id:
+        try:
+            order = request_mate(group_id, order_id)
+            if order:
+                kb.add(InlineKeyboardButton(f"Mate ID · {order[1]}", callback_data=f"requestmate_{order_id}"))
+        except Exception as exc:
+            log("MATE BUTTON ERROR", type(exc).__name__)
     kb.add(InlineKeyboardButton("🎁 Value", callback_data=f"gift_{order_id}"))
     kb.add(InlineKeyboardButton("⚠️ Dispute", callback_data=f"dispute_{order_id}"))
     return kb
@@ -2525,6 +2556,33 @@ Conversion: {stats['conversion']}%
 Revenue: {format_money(stats['revenue'])} LP
 Average check: {format_money(stats['average'])} LP
 Balance/debt: {format_money(stats['balance'])} LP"""
+
+
+@bot.message_handler(commands=["mate"], chat_types=["group", "supergroup"])
+def request_mate_command(message):
+    order = request_mate(message.chat.id)
+    if order:
+        kb = InlineKeyboardMarkup()
+        kb.add(InlineKeyboardButton(f"Mate ID · {order[1]}", callback_data=f"requestmate_{order[0]}"))
+        bot.send_message(message.chat.id, f"Swap Request #{order[0]}", reply_markup=kb)
+
+
+@bot.callback_query_handler(func=lambda call: (call.data or "").startswith("requestmate_"))
+def reveal_request_mate(call):
+    contact = None
+    try:
+        group = call.message.chat
+        actor = call.from_user.id
+        if group.type in {"group", "supergroup"}:
+            order = request_mate(group.id, int(call.data.split("_")[1]))
+            if order and bot.get_chat_member(group.id, actor).status in {"member", "administrator", "creator"}:
+                contact = group_contact(order, actor)
+                if contact and request_mate(group.id, order[0]) != order:
+                    contact = None
+    except Exception as exc:
+        log("MATE REVEAL ERROR", type(exc).__name__)
+    bot.answer_callback_query(call.id, contact or "Контакт недоступен для этой заявки или роли.",
+                              show_alert=True, cache_time=0)
 
 
 @bot.message_handler(commands=["start"])
@@ -4514,6 +4572,7 @@ def receive_time_picker(message):
             return
         user_data[message.from_user.id] = {
             "contact_text": contact,
+            "voice_source": str(payload.get("voice_source") or "")[:97],
             "date_type": "—",
             "price": price,
             "format_type": format_type,
@@ -4656,6 +4715,7 @@ def save_order(message, selected_persona=None, selected_user=None):
                 client_telegram_id,
                 client_username,
                 contact_text,
+                voice_source,
                 incall_outcall,
                 address_text,
                 time_from,
@@ -4669,7 +4729,7 @@ def save_order(message, selected_persona=None, selected_user=None):
                 order_status,
                 payment_status
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'NEW', 'NEW', 'NO_GIFT')
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'NEW', 'NEW', 'NO_GIFT')
             RETURNING id
             """,
             (
@@ -4678,6 +4738,7 @@ def save_order(message, selected_persona=None, selected_user=None):
                 message.chat.id,
                 order_user.username,
                 data["contact_text"],
+                data.get("voice_source", ""),
                 data["format_type"],
                 data.get("address_text") or None,
                 data["time_from"],
@@ -4851,7 +4912,7 @@ Invite: {invite_link}
             send_and_pin_group_card(
                 group_chat_id,
                 build_group_status_text(order_id, "IN_CHAT", "NO_GIFT"),
-                order_group_keyboard(order_id),
+                order_group_keyboard(order_id, group_chat_id),
             )
             notify_admin(f"📨 Status card sent to group for request #{order_id}")
         except Exception as e:
@@ -7731,6 +7792,7 @@ def create_date_page():
       }
       return best;
     }
+    let voiceSource = "";
     async function prefillMate() {
       const code = new URLSearchParams(location.search).get('vd');
       if (!code) return;
@@ -7747,6 +7809,8 @@ def create_date_page():
         const data = await result.json();
         if (!data.mate) throw Error();
         contactInput.value = data.mate;
+        voiceSource = data.source || "";
+        contactInput.addEventListener("input", () => { voiceSource = ""; }, {once:true});
         if (data.persona && !personaInput.value) {
           const selected = closestPersona(data.persona, personas);
           personaInput.value = selected;
@@ -7858,7 +7922,7 @@ def create_date_page():
       }
       createButton.disabled = true;
       tg.sendData(JSON.stringify({
-        type: 'create_date', contact, price, format, address, persona,
+        type: 'create_date', contact, price, format, address, persona, voice_source: voiceSource,
         start_wall: wallValue(start), end_wall: wallValue(end),
         start_ts: Math.floor(start.getTime() / 1000),
         end_ts: Math.floor(end.getTime() / 1000)
