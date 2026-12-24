@@ -22,7 +22,7 @@ from telebot.types import (
     InlineKeyboardButton,
     WebAppInfo,
 )
-from voicedate import group_contact, handoff_code, publish_event, publish_invite, redeem_mate
+from voicedate import group_contact, group_profile, handoff_code, publish_event, publish_invite, redeem_mate
 from group_worker import (
     IS_STAGING,
     cleanup_archive_channels,
@@ -2577,9 +2577,24 @@ def reveal_request_mate(call):
         if group.type in {"group", "supergroup"}:
             order = request_mate(group.id, int(call.data.split("_")[1]))
             if order and bot.get_chat_member(group.id, actor).status in {"member", "administrator", "creator"}:
-                contact = group_contact(order, actor)
+                profile = group_profile(order, actor)
+                contact = (profile["contact"] or "Контакт скрыт") if profile else group_contact(order, actor)
                 if contact and request_mate(group.id, order[0]) != order:
                     contact = None
+                if contact and profile:
+                    summary = (f"Mate {order[1]} · {profile['persona'][:28]}\n{contact}\n"
+                               f"Диалогов {profile['chats']} · Входящих {profile['received']} · "
+                               f"Отправлено {profile['sent']}")
+                    kb = InlineKeyboardMarkup()
+                    link = f"{RENDER_EXTERNAL_URL.rstrip('/')}/mate-profile/{group.id}/{order[0]}"
+                    kb.add(InlineKeyboardButton("Открыть профиль Mate", web_app=WebAppInfo(url=link)))
+                    try:
+                        bot.send_message(actor, f"Swap #{order[0]} · Mate {order[1]}", reply_markup=kb,
+                                         protect_content=True, disable_notification=True)
+                        contact = summary + "\nПрофиль и заметки — в личном чате со Swapdatebot."
+                    except Exception as exc:
+                        log("PRIVATE PROFILE BUTTON ERROR", type(exc).__name__)
+                        contact = summary + "\nЗапустите Swapdatebot в личном чате и повторите."
     except Exception as exc:
         log("MATE REVEAL ERROR", type(exc).__name__)
     bot.answer_callback_query(call.id, contact or "Контакт недоступен для этой заявки или роли.",
@@ -7651,6 +7666,30 @@ def create_persona_api():
     except Exception as e:
         log("CREATE PERSONA API ERROR", repr(e))
         return jsonify(error="Could not create Persona"), 500
+
+
+@app.route("/mate-profile/<group>/<int:order_id>", methods=["GET", "POST"])
+def mate_profile_page(group, order_id):
+    headers = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
+               "X-Content-Type-Options": "nosniff"}
+    if request.method == "GET":
+        from pathlib import Path
+        return Path(__file__).with_name("mate_profile.html").read_text(encoding="utf-8"), 200, headers
+    try:
+        actor, _ = verify_telegram_webapp_user(request.form.get("init_data"), 900)
+        before = int(request.form.get("before", 0))
+        if not re.fullmatch(r"-100[0-9]{1,15}", group) or not 0 <= before <= 2147483647:
+            raise ValueError()
+        order = request_mate(int(group), order_id)
+        if order and actor == order[3] and order[5]:
+            member = bot.get_chat_member(int(group), actor)
+            if member.status in {"member", "administrator", "creator"}:
+                profile = group_profile(order, actor, before)
+                if profile and request_mate(int(group), order_id) == order:
+                    return jsonify(profile), 200, headers
+    except Exception as exc:
+        log("PRIVATE PROFILE CHECK", type(exc).__name__)
+    return jsonify(ok=False), 403, headers
 
 
 @app.route("/voicedate/mate", methods=["POST"])

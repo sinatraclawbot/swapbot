@@ -50,20 +50,34 @@ def redeem_mate(code):
 
 
 def group_contact(order, actor):
+    return _group_lookup(order, actor, False, 0)
+
+
+def group_profile(order, actor, before=0):
+    if not order or actor != order[3] or not order[5]:
+        return None
+    return _group_lookup(order, actor, True, before)
+
+
+def _group_lookup(order, actor, profile, before):
     key = signing_key()
     if not key or not order:
         return None
     order_id, mate, creator, assigned, persona, source = order
     body = json.dumps(dict(order=order_id, mate=mate, creator=creator, assigned=int(assigned),
-                           actor=actor, persona=persona, source=source, ts=int(time.time()))).encode()
-    proof = hmac.new(key, b"group:" + body, hashlib.sha256).hexdigest()
+                           actor=actor, persona=persona, source=source, before=before, ts=int(time.time()))).encode()
+    proof = hmac.new(key, (b"group-profile:" if profile else b"group:") + body, hashlib.sha256).hexdigest()
     conn = HTTPSConnection("audiodate-personas.onrender.com", timeout=5)
     try:
-        conn.request("POST", "/integrations/swap/group-contact", body=body,
+        path = "/integrations/swap/group-profile" if profile else "/integrations/swap/group-contact"
+        conn.request("POST", path, body=body,
                      headers={"X-Swap-Proof": proof, "Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status == 200:
-            value = json.loads(response.read(1024)).get("contact")
+            result = json.loads(response.read(1_000_000))
+            if profile:
+                return result if result.get("mate") == mate and isinstance(result.get("notes"), list) else None
+            value = result.get("contact")
             if isinstance(value, str) and re.fullmatch(r"(?:@[a-zA-Z0-9_]{4,32}|\+[1-9][0-9]{7,14})", value):
                 return value
     except (HTTPException, OSError, ValueError, AttributeError):

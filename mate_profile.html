@@ -1,0 +1,62 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Профиль Mate</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:light dark;font:15px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;--hint:var(--tg-theme-hint-color,#868593);--bg:var(--tg-theme-secondary-bg-color,#8881);--accent:var(--tg-theme-link-color,#8862df)}
+body{margin:0 auto;max-width:540px;padding:20px 18px calc(32px + env(safe-area-inset-bottom));background:var(--tg-theme-bg-color,Canvas);color:var(--tg-theme-text-color,CanvasText);overflow-wrap:anywhere}
+header{display:flex;justify-content:space-between;align-items:center;color:var(--accent);font-size:13px;font-weight:650}
+button{background:var(--bg);border:none;color:var(--accent);font:inherit;padding:10px 14px;border-radius:14px;font-weight:600}
+h1{margin:15px 0 0;font-size:28px;letter-spacing:-.7px}h2{font-size:18px;margin:24px 0 4px}
+small,#context,#notice{color:var(--hint)}#contact{margin:12px 0}
+#stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 12px}
+#stats div,article{background:var(--bg);border-radius:16px;padding:13px}
+#stats div{text-align:center;padding:12px 1px;font-size:12px}b{display:block;font-size:21px}
+article{margin:12px 0}article strong{font-size:14px}article small{float:right}article p{white-space:pre-wrap;margin:7px 0 0}
+</style></head><body>
+<header><span id="order">Swap</span><button id="close">Закрыть</button></header>
+<div id="profile" hidden>
+<h1 id="mate"></h1><div id="context"></div><button id="contact"></button>
+<div id="stats"></div><div id="first"></div><div id="operator"></div>
+<h2>Внутренние заметки</h2><small>Только для чтения · Не отправляются Mate</small>
+<div id="notes"></div><button id="more" hidden>Ещё заметки</button></div>
+<p id="notice" role="status">Проверяем доступ…</p>
+<script>
+const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id);
+tg?.ready();tg?.expand();
+$('close').onclick=()=>tg?.close();
+const date=s=>new Date(s).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
+const add=(parent,tag,text)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;};
+let before=0;
+async function load(){
+ $('more').hidden=true;
+ try{
+  if(!tg?.initData)throw Error();
+  const r=await fetch(location.pathname,{method:'POST',body:new URLSearchParams({init_data:tg.initData,before})});
+  if(!r.ok)throw Error();
+  const d=await r.json();
+  $('order').textContent='Swap #'+location.pathname.split('/').pop()+' · Принят';
+  $('mate').textContent='Mate '+d.mate;
+  $('context').textContent=d.persona+' · '+d.channel;
+  $('contact').hidden=!d.contact;
+  $('contact').textContent=d.contact+'  ⧉';
+  $('contact').onclick=async()=>{try{await navigator.clipboard.writeText(d.contact);$('contact').textContent=d.contact+' ✓';}catch{prompt('Скопируйте контакт',d.contact);}};
+  $('stats').replaceChildren();
+  for(const [label,num] of [['Диалогов',d.chats],['Входящих',d.received],['Отправлено',d.sent]]){
+   const box=add($('stats'),'div','');add(box,'b',num);add(box,'small',label);
+  }
+  $('first').textContent='Первый диалог · '+date(d.first);
+  $('operator').textContent=d.operator?'Ведёт · '+d.operator:'';
+  for(const note of d.notes){
+   const row=add($('notes'),'article','');add(row,'small',date(note.date));add(row,'strong',note.author);
+   add(row,'p',note.body).dir='auto';before=note.id;
+  }
+  $('profile').hidden=false;$('more').hidden=!d.more;
+  $('notice').textContent=before?'':'Заметок пока нет';
+ }catch{
+  $('profile').replaceChildren();
+  $('notice').textContent='Профиль недоступен. Откройте Mate ID заново в группе активной заявки.';
+ }
+}
+$('more').onclick=load;load();
+</script></body></html>

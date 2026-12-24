@@ -14,7 +14,7 @@ class RequestContact(unittest.TestCase):
     def setUp(self):
         # Load only pure handlers, without starting Telegram, queues or billing workers.
         tree = ast.parse(Path('bot.py').read_text())
-        names = {'request_mate', 'reveal_request_mate', 'order_group_keyboard'}
+        names = {'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page'}
         tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
         for node in tree.body:
             node.decorator_list = []
@@ -25,6 +25,9 @@ class RequestContact(unittest.TestCase):
         self.conn.cursor.return_value.fetchall.return_value = [self.order]
         self.env = dict(re=re, IS_STAGING=False, bot=self.bot, get_conn=lambda:self.conn,
                         group_contact=Mock(return_value='+12025550123'), log=Mock(),
+                        group_profile=Mock(return_value=None), RENDER_EXTERNAL_URL='https://example.com',
+                        WebAppInfo=Mock(), verify_telegram_webapp_user=Mock(return_value=(4, {})),
+                        request=NS(method='POST', form={}), jsonify=lambda data=None, **kw: data or kw,
                         InlineKeyboardMarkup=Mock, InlineKeyboardButton=Mock())
         exec(compile(tree, 'bot.py', 'exec'), self.env)
         self.call = NS(id='callback', data='requestmate_42', from_user=NS(id=4),
@@ -37,6 +40,41 @@ class RequestContact(unittest.TestCase):
         self.assertEqual(self.conn.cursor.return_value.execute.call_args.args[1],(-10012345,12345))
         self.bot.answer_callback_query.assert_called_once_with('callback','+12025550123',show_alert=True,cache_time=0)
         self.bot.send_message.assert_not_called()
+
+    def test_private_profile(self):
+        data = dict(contact='+12025550123', persona='Dana', chats=2, received=7, sent=5,
+                    notes=[{'body': 'Private text'}])
+        self.env['group_profile'].return_value = data
+        self.env['reveal_request_mate'](self.call)
+        self.assertEqual(self.bot.send_message.call_args.args[0], 4)
+        self.assertTrue(self.bot.send_message.call_args.kwargs['protect_content'])
+        self.assertNotIn('Private text', str(self.bot.mock_calls))
+        self.assertIn('Входящих 7', self.bot.answer_callback_query.call_args.args[1])
+        self.env['WebAppInfo'].assert_called_once_with(url='https://example.com/mate-profile/-10012345/42')
+        page = self.env['mate_profile_page']
+        self.assertEqual(page('-10012345', 42)[0], data)
+        self.assertEqual(page('-10012345', 43)[1], 403)
+        self.env['verify_telegram_webapp_user'].return_value = (5, {})
+        self.assertEqual(page('-10012345', 42)[1], 403)
+        self.env['verify_telegram_webapp_user'].return_value = (4, {})
+        self.bot.get_chat_member.return_value.status = 'left'
+        self.assertEqual(page('-10012345', 42)[1], 403)
+        self.bot.get_chat_member.return_value.status = 'member'
+        self.conn.cursor.return_value.fetchall.return_value = []
+        self.assertEqual(page('-10012345', 42)[1], 403)
+
+    @patch.dict(os.environ, {'VOICEDATE_SWAP_HANDOFF_KEY_V1':'x'*40})
+    @patch('voicedate.HTTPSConnection')
+    def test_profile_service(self, connect):
+        self.assertIsNone(voicedate.group_profile(self.order, 5))
+        connect.assert_not_called()
+        r = connect.return_value.getresponse.return_value
+        r.status = 200
+        r.read.return_value = b'{"mate":"M000023","notes":[]}'
+        self.assertEqual(voicedate.group_profile(self.order, 4)["mate"], "M000023")
+        self.assertEqual(connect.return_value.request.call_args.args[1], "/integrations/swap/group-profile")
+        r.read.return_value = b'{"mate":"M000024","notes":[]}'
+        self.assertIsNone(voicedate.group_profile(self.order, 4))
 
     def test_wrong_order_and_nonmember(self):
         self.call.data='requestmate_43'
