@@ -4884,10 +4884,36 @@ Persona: {data['profile_name']}
     conn.close()
 
 
+def voice_outcome(order_id):
+    if IS_STAGING:
+        return None
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""SELECT id, contact_text, client_telegram_id, master_telegram_id, profile_name,
+                              voice_source, payment_status, order_status
+                       FROM orders WHERE id = %s AND NULLIF(voice_source, '') IS NOT NULL""", (order_id,))
+        row = cur.fetchone()
+        cur.close()
+    finally:
+        conn.close()
+    if row and row[3]:
+        if row[6] in ("GIFT", "PAID"):
+            return "value", row[:6]
+        if "DISPUTE" in row[6:]:
+            return "disputed", row[:6]
+    return None
+
+
 def voice_event_worker():
     while True:
         event, order = voice_events.get()
         try:
+            if event == "outcome":
+                result = voice_outcome(order[0])
+                if not result:
+                    continue
+                event, order = result
             if not publish_event(order, event):
                 log("VOICE SWAP EVENT NOT CONFIRMED", order[0], event)
         except Exception as exc:
@@ -5408,6 +5434,7 @@ def save_paid_amount(message, order_id, source_group_id):
     if group_chat_id and not str(group_chat_id).startswith("-100"):
         group_chat_id = int(f"-100{group_chat_id}")
 
+    voice_events.put(("outcome", (order_id,)))
     status_text = build_group_status_text(
         order_id,
         order_status or "IN_CHAT",
@@ -5917,6 +5944,7 @@ def finalize_dispute(call):
         cur.close()
         conn.close()
 
+    voice_events.put(("outcome", (order_id,)))
     pending_disputes.pop(call.from_user.id, None)
     if group_chat_id and not str(group_chat_id).startswith("-100"):
         group_chat_id = int(f"-100{group_chat_id}")

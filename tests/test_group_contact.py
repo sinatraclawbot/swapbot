@@ -14,7 +14,7 @@ class RequestContact(unittest.TestCase):
     def setUp(self):
         # Load only pure handlers, without starting Telegram, queues or billing workers.
         tree = ast.parse(Path('bot.py').read_text())
-        names = {'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page'}
+        names = {'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page', 'voice_outcome'}
         tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
         for node in tree.body:
             node.decorator_list = []
@@ -63,6 +63,18 @@ class RequestContact(unittest.TestCase):
         self.assertEqual(page("-10012345", 42)[1], 403)
         lookup.assert_not_called()
         self.bot.send_message.assert_not_called()
+
+    def test_committed_outcomes(self):
+        read = self.env["voice_outcome"]
+        for payment, state, event in [
+            ("NO_GIFT", "IN_CHAT", None), ("DISPUTE", "DISPUTE", "disputed"),
+            ("NO_GIFT", "DISPUTE", "disputed"), ("GIFT", "DISPUTE", "value"),
+            ("PAID", "DONE", "value"),
+        ]:
+            self.conn.cursor.return_value.fetchone.return_value = self.order + (payment, state)
+            self.assertEqual(read(42), (event, self.order) if event else None)
+        self.env["IS_STAGING"] = True
+        self.assertIsNone(read(42))
 
     def test_private_profile(self):
         data = dict(contact='+12025550123', persona='Dana', chats=2, received=7, sent=5,
@@ -144,7 +156,7 @@ class AcceptedGroup(unittest.TestCase):
     @patch.object(voicedate, "HTTPSConnection")
     def test_progress(self, connection, key):
         connection.return_value.getresponse.return_value.status = 200
-        for event, assigned, actor in [("submitted", None, 1), ("assigned", 9, 9)]:
+        for event, assigned, actor in [("submitted", None, 1), ("assigned", 9, 9), ("disputed", 9, 9), ("value", 9, 9)]:
             order = (75, "M000023", 1, assigned, None, "signed")
             self.assertTrue(voicedate.publish_event(order, event))
             call = connection.return_value.request.call_args

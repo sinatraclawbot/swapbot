@@ -95,7 +95,7 @@ def publish_invite(order, invite):
 def publish_event(order, event, invite=""):
     key = signing_key()
     order_id, mate, creator, assigned, _, source = order
-    if (not key or not source or event not in ("submitted", "assigned", "accepted")
+    if (not key or not source or event not in ("submitted", "assigned", "accepted", "disputed", "value")
             or (event != "submitted" and not assigned) or (event == "accepted" and not invite)):
         return False
     for delay in (0, 1, 3):
