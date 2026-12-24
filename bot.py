@@ -7676,7 +7676,7 @@ def mate_profile_page(group, order_id):
         from pathlib import Path
         return Path(__file__).with_name("mate_profile.html").read_text(encoding="utf-8"), 200, headers
     try:
-        actor, _ = verify_telegram_webapp_user(request.form.get("init_data"), 900)
+        actor, user = verify_telegram_webapp_user(request.form.get("init_data"), 900)
         before = int(request.form.get("before", 0))
         if not re.fullmatch(r"-100[0-9]{1,15}", group) or not 0 <= before <= 2147483647:
             raise ValueError()
@@ -7684,7 +7684,18 @@ def mate_profile_page(group, order_id):
         if order and actor == order[3] and order[5]:
             member = bot.get_chat_member(int(group), actor)
             if member.status in {"member", "administrator", "creator"}:
-                profile = group_profile(order, actor, before)
+                action = request.form.get("action", "read")
+                note = None
+                if action == "add":
+                    text = request.form.get("text", "").strip()
+                    nonce = request.form.get("nonce", "")
+                    if before or not 1 <= len(text) <= 2000 or "\x00" in text or not re.fullmatch("[a-f0-9]{32}", nonce):
+                        return jsonify(ok=False), 400, headers
+                    name = "@" + user["username"] if user.get("username") else user.get("first_name", "Сваппер")
+                    note = dict(text=text, nonce=nonce, name=name)
+                elif action != "read":
+                    return jsonify(ok=False), 400, headers
+                profile = group_profile(order, actor, before, note)
                 if profile and request_mate(int(group), order_id) == order:
                     return jsonify(profile), 200, headers
     except Exception as exc:

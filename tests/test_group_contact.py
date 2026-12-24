@@ -41,6 +41,29 @@ class RequestContact(unittest.TestCase):
         self.bot.answer_callback_query.assert_called_once_with('callback','+12025550123',show_alert=True,cache_time=0)
         self.bot.send_message.assert_not_called()
 
+    def test_add_note_only_assigned_member(self):
+        page = self.env["mate_profile_page"]
+        form = self.env["request"].form
+        form.update(action="add", text="  Private  ", nonce="a"*32, name="spoof")
+        self.env["verify_telegram_webapp_user"].return_value = (4, {"username":"real"})
+        lookup = self.env["group_profile"]
+        lookup.return_value = {"notes":[]}
+        self.assertEqual(page("-10012345", 42)[1], 200)
+        lookup.assert_called_once_with(self.order, 4, 0, {"name":"@real","text":"Private","nonce":"a"*32})
+        lookup.reset_mock()
+        form["action"]="delete"
+        self.assertEqual(page("-10012345", 42)[1], 400)
+        form.update(action="add",text="   ")
+        self.assertEqual(page("-10012345", 42)[1], 400)
+        form["text"]="Private"
+        self.bot.get_chat_member.return_value.status="left"
+        self.assertEqual(page("-10012345", 42)[1], 403)
+        self.bot.get_chat_member.return_value.status="member"
+        self.env["verify_telegram_webapp_user"].return_value = (3, {})
+        self.assertEqual(page("-10012345", 42)[1], 403)
+        lookup.assert_not_called()
+        self.bot.send_message.assert_not_called()
+
     def test_private_profile(self):
         data = dict(contact='+12025550123', persona='Dana', chats=2, received=7, sent=5,
                     notes=[{'body': 'Private text'}])
@@ -73,6 +96,10 @@ class RequestContact(unittest.TestCase):
         r.read.return_value = b'{"mate":"M000023","notes":[]}'
         self.assertEqual(voicedate.group_profile(self.order, 4)["mate"], "M000023")
         self.assertEqual(connect.return_value.request.call_args.args[1], "/integrations/swap/group-profile")
+        note = dict(text="Private", name="Tester", nonce="a"*32)
+        self.assertEqual(voicedate.group_profile(self.order, 4, 0, note)["mate"], "M000023")
+        self.assertEqual(connect.return_value.request.call_args.args[1], "/integrations/swap/group-note")
+        self.assertEqual(json.loads(connect.return_value.request.call_args.kwargs["body"])["text"], "Private")
         r.read.return_value = b'{"mate":"M000024","notes":[]}'
         self.assertIsNone(voicedate.group_profile(self.order, 4))
 

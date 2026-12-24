@@ -13,26 +13,51 @@ small,#context,#notice{color:var(--hint)}#contact{margin:12px 0}
 #stats div,article{background:var(--bg);border-radius:16px;padding:13px}
 #stats div{text-align:center;padding:12px 1px;font-size:12px}b{display:block;font-size:21px}
 article{margin:12px 0}article strong{font-size:14px}article small{float:right}article p{white-space:pre-wrap;margin:7px 0 0}
+textarea{box-sizing:border-box;width:100%;margin:12px 0 6px;border:1px solid #8885;border-radius:14px;padding:12px;background:var(--bg);font:inherit;font-size:16px;color:inherit;resize:vertical}
+#save{background:var(--tg-theme-button-color,#7145c3);color:var(--tg-theme-button-text-color,white);width:100%;min-height:44px}
+button:disabled{opacity:.5}
+#feedback{color:var(--hint);font-size:14px;margin-top:6px}
 </style></head><body>
 <header><span id="order">Swap</span><button id="close">Закрыть</button></header>
 <div id="profile" hidden>
 <h1 id="mate"></h1><div id="context"></div><button id="contact"></button>
 <div id="stats"></div><div id="first"></div><div id="operator"></div>
-<h2>Внутренние заметки</h2><small>Только для чтения · Не отправляются Mate</small>
+<h2>Внутренние заметки</h2><small>Видят команда персоны, администраторы и назначенные свапперы. Mate и группа не получат сообщение.</small>
+<textarea id="draft" rows="3" dir="auto" aria-label="Внутренняя заметка" placeholder="Добавьте заметку для команды…" maxlength="2000"></textarea>
+<button id="save" disabled>Добавить заметку</button>
+<div id="feedback" role="status"></div>
 <div id="notes"></div><button id="more" hidden>Ещё заметки</button></div>
 <p id="notice" role="status">Проверяем доступ…</p>
 <script>
 const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id);
 tg?.ready();tg?.expand();
-$('close').onclick=()=>tg?.close();
+$('close').onclick=()=>{if(!busy)tg?.close();};
 const date=s=>new Date(s).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
 const add=(parent,tag,text)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;};
-let before=0;
-async function load(){
+let before=0,busy=false,nonce='';
+const draft=$('draft'),save=$('save');
+draft.oninput=()=>{
+ nonce='';
+ save.disabled=busy||!draft.value.trim();
+ if(draft.value.trim())tg?.enableClosingConfirmation?.();else tg?.disableClosingConfirmation?.();
+};
+save.onclick=()=>load(true);
+async function load(writing=false){
+ if(busy||(writing&&!draft.value.trim()))return;
+ busy=true;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ const hadMore=!$('more').hidden;
+ save.disabled=draft.disabled=true;
+ $('feedback').textContent=writing?'Сохраняем…':'';
  $('more').hidden=true;
  try{
   if(!tg?.initData)throw Error();
-  const r=await fetch(location.pathname,{method:'POST',body:new URLSearchParams({init_data:tg.initData,before})});
+  const body=new URLSearchParams({init_data:tg.initData,before:writing?0:before});
+  if(writing){
+   nonce ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+   body.set('action','add');body.set('nonce',nonce);body.set('text',draft.value.trim());
+  }
+  const r=await fetch(location.pathname,{method:'POST',body,signal:controller.signal});
   if(!r.ok)throw Error();
   const d=await r.json();
   $('order').textContent='Swap #'+location.pathname.split('/').pop()+' · Принят';
@@ -47,16 +72,28 @@ async function load(){
   }
   $('first').textContent='Первый диалог · '+date(d.first);
   $('operator').textContent=d.operator?'Ведёт · '+d.operator:'';
+  if(writing){$('notes').replaceChildren();before=0;}
   for(const note of d.notes){
    const row=add($('notes'),'article','');add(row,'small',date(note.date));add(row,'strong',note.author);
    add(row,'p',note.body).dir='auto';before=note.id;
   }
   $('profile').hidden=false;$('more').hidden=!d.more;
   $('notice').textContent=before?'':'Заметок пока нет';
+  if(writing){
+   draft.value='';nonce='';tg.disableClosingConfirmation?.();
+   $('feedback').textContent='Заметка добавлена';
+  }
  }catch{
+  if(writing){
+   $('feedback').textContent='Сохранение не подтверждено. Проверьте доступ к заявке. Текст сохранён в поле.';
+   $('more').hidden=!hadMore;
+   return;
+  }
   $('profile').replaceChildren();
   $('notice').textContent='Профиль недоступен. Откройте Mate ID заново в группе активной заявки.';
+ }finally{
+  clearTimeout(timer);busy=false;draft.disabled=false;save.disabled=!draft.value.trim();
  }
 }
-$('more').onclick=load;load();
+$('more').onclick=()=>load();load();
 </script></body></html>

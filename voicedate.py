@@ -53,23 +53,24 @@ def group_contact(order, actor):
     return _group_lookup(order, actor, False, 0)
 
 
-def group_profile(order, actor, before=0):
+def group_profile(order, actor, before=0, note=None):
     if not order or actor != order[3] or not order[5]:
         return None
-    return _group_lookup(order, actor, True, before)
+    return _group_lookup(order, actor, True, before, note)
 
 
-def _group_lookup(order, actor, profile, before):
+def _group_lookup(order, actor, profile, before, note=None):
     key = signing_key()
     if not key or not order:
         return None
     order_id, mate, creator, assigned, persona, source = order
+    purpose = "group-note" if note else ("group-profile" if profile else "group")
     body = json.dumps(dict(order=order_id, mate=mate, creator=creator, assigned=int(assigned),
-                           actor=actor, persona=persona, source=source, before=before, ts=int(time.time()))).encode()
-    proof = hmac.new(key, (b"group-profile:" if profile else b"group:") + body, hashlib.sha256).hexdigest()
+                           actor=actor, persona=persona, source=source, before=before, ts=int(time.time()), **(note or {}))).encode()
+    proof = hmac.new(key, (purpose + ":").encode() + body, hashlib.sha256).hexdigest()
     conn = HTTPSConnection("audiodate-personas.onrender.com", timeout=5)
     try:
-        path = "/integrations/swap/group-profile" if profile else "/integrations/swap/group-contact"
+        path = "/integrations/swap/" + purpose if profile else "/integrations/swap/group-contact"
         conn.request("POST", path, body=body,
                      headers={"X-Swap-Proof": proof, "Content-Type": "application/json"})
         response = conn.getresponse()
