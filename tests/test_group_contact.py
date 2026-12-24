@@ -74,3 +74,15 @@ class AcceptedGroup(unittest.TestCase):
         self.assertEqual(request.call_args.args, ("POST", "/integrations/swap/accepted"))
         data = json.loads(request.call_args.kwargs["body"])
         self.assertEqual((data["source"], data["order"], data["invite"]), ("signed", 75, url))
+
+    @patch.object(voicedate, "signing_key", return_value=b"k"*32)
+    @patch.object(voicedate, "HTTPSConnection")
+    def test_progress(self, connection, key):
+        connection.return_value.getresponse.return_value.status = 200
+        for event, assigned, actor in [("submitted", None, 1), ("assigned", 9, 9)]:
+            order = (75, "M000023", 1, assigned, None, "signed")
+            self.assertTrue(voicedate.publish_event(order, event))
+            call = connection.return_value.request.call_args
+            self.assertEqual(call.args[1], "/integrations/swap/" + event)
+            data = json.loads(call.kwargs["body"])
+            self.assertEqual((data["actor"], data["invite"]), (actor, ""))

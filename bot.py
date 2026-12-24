@@ -22,7 +22,7 @@ from telebot.types import (
     InlineKeyboardButton,
     WebAppInfo,
 )
-from voicedate import group_contact, handoff_code, publish_invite, redeem_mate
+from voicedate import group_contact, handoff_code, publish_event, publish_invite, redeem_mate
 from group_worker import (
     IS_STAGING,
     cleanup_archive_channels,
@@ -101,6 +101,7 @@ dispute_channel_queue = queue.Queue()
 gift_channel_queue = queue.Queue()
 withdrawal_channel_queue = queue.Queue()
 lead_dispatch_queue = queue.Queue()
+voice_events = queue.Queue()
 COMMISSION_RATE = Decimal("0.30")
 LOW_BALANCE_THRESHOLD = Decimal("500.00")
 LOW_BALANCE_REMINDER_INTERVAL_HOURS = 2
@@ -4781,6 +4782,9 @@ def save_order(message, selected_persona=None, selected_user=None):
         cur.close()
         conn.close()
 
+        if not IS_STAGING and data.get("voice_source"):
+            voice_events.put(("submitted", (order_id, data["contact_text"], message.chat.id,
+                                             None, None, data["voice_source"])))
         lead_dispatch_queue.put((order_id, dict(data)))
 
         user_data.pop(message.chat.id, None)
@@ -4863,6 +4867,18 @@ Persona: {data['profile_name']}
 
     cur.close()
     conn.close()
+
+
+def voice_event_worker():
+    while True:
+        event, order = voice_events.get()
+        try:
+            if not publish_event(order, event):
+                log("VOICE SWAP EVENT NOT CONFIRMED", order[0], event)
+        except Exception as exc:
+            log("VOICE SWAP EVENT ERROR", order[0], type(exc).__name__)
+        finally:
+            voice_events.task_done()
 
 
 def lead_dispatch_worker():
@@ -5146,7 +5162,7 @@ def accept_order(call):
                 accepted_at = NOW()
             WHERE id = %s
               AND status = 'NEW'
-            RETURNING client_telegram_id, payment_status
+            RETURNING client_telegram_id, payment_status, contact_text, voice_source
             """,
             (master_id, order_id),
         )
@@ -5176,7 +5192,7 @@ def accept_order(call):
             notify_admin(f"⚠️ Accept attempt for already taken request #{order_id}")
             return
 
-        client_id, payment_status = row
+        client_id, payment_status, mate, source = row
         add_status_history(cur, order_id, "NEW", "ASSIGNED", payment_status, call.from_user)
         add_audit(
             cur, master_id, actor_name(call.from_user), "ACCEPT_LEAD",
@@ -5186,6 +5202,8 @@ def accept_order(call):
         cur.close()
         conn.close()
 
+        if not IS_STAGING and source:
+            voice_events.put(("assigned", (order_id, mate, client_id, master_id, None, source)))
         queue_group_creation(order_id, master_id, client_id)
         answer_callback_safely(call.id, "Accepted — creating the group…")
         try:
@@ -8377,6 +8395,7 @@ threading.Thread(target=setup_webhook, daemon=True).start()
 threading.Thread(target=send_low_balance_reminders, daemon=True).start()
 threading.Thread(target=send_unresolved_lead_reminders, daemon=True).start()
 threading.Thread(target=date_creator_reward_worker, daemon=True).start()
+threading.Thread(target=voice_event_worker, daemon=True).start()
 threading.Thread(target=lead_dispatch_worker, daemon=True).start()
 threading.Thread(target=group_creation_worker, daemon=True).start()
 threading.Thread(target=group_deletion_worker, daemon=True).start()

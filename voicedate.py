@@ -74,19 +74,24 @@ def group_contact(order, actor):
 
 
 def publish_invite(order, invite):
+    return publish_event(order, "accepted", invite)
+
+
+def publish_event(order, event, invite=""):
     key = signing_key()
     order_id, mate, creator, assigned, _, source = order
-    if not key or not source or not assigned or not invite:
+    if (not key or not source or event not in ("submitted", "assigned", "accepted")
+            or (event != "submitted" and not assigned) or (event == "accepted" and not invite)):
         return False
     for delay in (0, 1, 3):
         if delay:
             time.sleep(delay)
-        body = json.dumps(dict(order=order_id, mate=mate, creator=int(creator), assigned=int(assigned),
-                               actor=int(assigned), source=source, invite=invite, ts=int(time.time()))).encode()
-        proof = hmac.new(key, b"accepted:" + body, hashlib.sha256).hexdigest()
+        body = json.dumps(dict(order=order_id, mate=mate, creator=int(creator), assigned=int(assigned or 0),
+                               actor=int(creator if event == "submitted" else assigned), source=source, invite=invite, ts=int(time.time()))).encode()
+        proof = hmac.new(key, (event + ":").encode() + body, hashlib.sha256).hexdigest()
         conn = HTTPSConnection("audiodate-personas.onrender.com", timeout=5)
         try:
-            conn.request("POST", "/integrations/swap/accepted", body=body,
+            conn.request("POST", "/integrations/swap/" + event, body=body,
                          headers={"X-Swap-Proof": proof, "Content-Type": "application/json"})
             status = conn.getresponse().status
             if status == 200:
