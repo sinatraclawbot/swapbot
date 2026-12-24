@@ -56,3 +56,21 @@ class RequestContact(unittest.TestCase):
         self.assertEqual(json.loads(connect.return_value.request.call_args.kwargs['body'])['assigned'],4)
         response.status=404
         self.assertIsNone(voicedate.group_contact(self.order,4))
+
+
+class AcceptedGroup(unittest.TestCase):
+    @patch.object(voicedate, "signing_key", return_value=b"k"*32)
+    @patch.object(voicedate.time, "sleep")
+    @patch.object(voicedate, "HTTPSConnection")
+    def test_retry(self, connection, sleep, key):
+        order = (75, "M000023", 1, 9, "Dana", "signed")
+        url = "https://t.me/+example_group"
+        self.assertFalse(voicedate.publish_invite((*order[:5], None), url))
+        connection.assert_not_called()
+        connection.return_value.getresponse.side_effect = [OSError(), NS(status=200)]
+        self.assertTrue(voicedate.publish_invite(order, url))
+        request = connection.return_value.request
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args.args, ("POST", "/integrations/swap/accepted"))
+        data = json.loads(request.call_args.kwargs["body"])
+        self.assertEqual((data["source"], data["order"], data["invite"]), ("signed", 75, url))

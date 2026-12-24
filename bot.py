@@ -22,7 +22,7 @@ from telebot.types import (
     InlineKeyboardButton,
     WebAppInfo,
 )
-from voicedate import group_contact, handoff_code, redeem_mate
+from voicedate import group_contact, handoff_code, publish_invite, redeem_mate
 from group_worker import (
     IS_STAGING,
     cleanup_archive_channels,
@@ -4917,6 +4917,13 @@ Invite: {invite_link}
             notify_admin(f"📨 Status card sent to group for request #{order_id}")
         except Exception as e:
             log("SEND STATUS CARD TO GROUP ERROR", repr(e))
+
+        try:
+            order = request_mate(group_chat_id, order_id)
+            if order and order[5] and not publish_invite(order, invite_link):
+                log("VOICE GROUP LINK NOT CONFIRMED", order_id)
+        except Exception as e:
+            log("VOICE GROUP LINK ERROR", order_id, type(e).__name__)
             notify_admin(f"❌ Could not send status card to group for request #{order_id}: {repr(e)}")
     except Exception as e:
         log("GROUP CREATION WORKER ERROR", order_id, repr(e))

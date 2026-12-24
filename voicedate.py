@@ -71,3 +71,30 @@ def group_contact(order, actor):
     finally:
         conn.close()
     return None
+
+
+def publish_invite(order, invite):
+    key = signing_key()
+    order_id, mate, creator, assigned, _, source = order
+    if not key or not source or not assigned or not invite:
+        return False
+    for delay in (0, 1, 3):
+        if delay:
+            time.sleep(delay)
+        body = json.dumps(dict(order=order_id, mate=mate, creator=int(creator), assigned=int(assigned),
+                               actor=int(assigned), source=source, invite=invite, ts=int(time.time()))).encode()
+        proof = hmac.new(key, b"accepted:" + body, hashlib.sha256).hexdigest()
+        conn = HTTPSConnection("audiodate-personas.onrender.com", timeout=5)
+        try:
+            conn.request("POST", "/integrations/swap/accepted", body=body,
+                         headers={"X-Swap-Proof": proof, "Content-Type": "application/json"})
+            status = conn.getresponse().status
+            if status == 200:
+                return True
+            if status < 500 and status != 429:
+                return False
+        except (HTTPException, OSError):
+            pass
+        finally:
+            conn.close()
+    return False
