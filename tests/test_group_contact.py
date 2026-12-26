@@ -14,7 +14,7 @@ class RequestContact(unittest.TestCase):
     def setUp(self):
         # Load only pure handlers, without starting Telegram, queues or billing workers.
         tree = ast.parse(Path('bot.py').read_text())
-        names = {'current_mate_member', 'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page', 'voice_outcome'}
+        names = {'swap_home', 'current_mate_member', 'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page', 'voice_outcome'}
         tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
         for node in tree.body:
             node.decorator_list = []
@@ -32,6 +32,27 @@ class RequestContact(unittest.TestCase):
         exec(compile(tree, 'bot.py', 'exec'), self.env)
         self.call = NS(id='callback', data='requestmate_42', from_user=NS(id=4),
                        message=NS(chat=NS(id=-10012345, type='supergroup')))
+
+    @patch.dict(os.environ, {"VOICEDATE_SWAP_HANDOFF_KEY_V1": "x"*40})
+    def test_swapper_home_scope(self):
+        import hashlib
+        import hmac
+        import time
+
+        self.env.update(json=json, time=time, hmac=hmac, hashlib=hashlib)
+        r = self.env['request']
+        raw = json.dumps(dict(actor=4, ts=int(time.time()))).encode()
+        r.get_data=lambda:raw
+        r.headers={}
+        r.content_length=len(raw)
+        self.assertEqual(self.env['swap_home']()[1],403)
+        r.headers["X-Swap-Proof"]=hmac.new(b"x"*40,b"home:"+raw,hashlib.sha256).hexdigest()
+        self.conn.cursor.return_value.fetchall.return_value=[(42,'IN_CHAT',-10012345),(46,'ASSIGNED',None)]
+        result=self.env['swap_home']()
+        self.assertEqual(result[1],200)
+        self.assertEqual(self.conn.cursor.return_value.execute.call_args.args[1],(4,))
+        self.assertEqual(result[0]['orders'][0]['url'],'https://t.me/c/12345/1')
+        self.assertIsNone(result[0]['orders'][1]['url'])
 
     def test_exact_group_only(self):
         self.env['order_group_keyboard'](42,-10012345)

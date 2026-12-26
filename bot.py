@@ -7743,6 +7743,39 @@ def mate_profile_page(group, order_id):
     return jsonify(ok=False), 403, headers
 
 
+@app.route("/voicedate/home", methods=["POST"])
+def swap_home():
+    from voicedate import signing_key
+
+    key = signing_key()
+    if IS_STAGING or not key or not request.content_length or request.content_length > 256:
+        return jsonify(ok=False), 403
+    raw = request.get_data()
+    proof = hmac.new(key, b"home:" + raw, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(proof, request.headers.get("X-Swap-Proof", "")):
+        return jsonify(ok=False), 403
+    payload = json.loads(raw)
+    actor = int(payload["actor"])
+    if actor <= 0 or abs(time.time() - int(payload["ts"])) > 30:
+        return jsonify(ok=False), 403
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""SELECT id, order_status, tg_group_id FROM orders
+                       WHERE master_telegram_id=%s AND order_status IN ('ASSIGNED','IN_CHAT','DISPUTE')
+                         AND voice_source IS NOT NULL AND voice_source <> ''
+                       ORDER BY id DESC""", (actor,))
+        orders = []
+        for ident, state, group in cur.fetchall():
+            gid = str(group).removeprefix("-100")
+            url = f"https://t.me/c/{gid}/1" if gid.isdecimal() and state != "ASSIGNED" else None
+            orders.append(dict(id=ident, state=state, url=url))
+        cur.close()
+    finally:
+        conn.close()
+    return jsonify(orders=orders), 200, {"Cache-Control": "private, no-store"}
+
+
 @app.route("/voicedate/mate", methods=["POST"])
 def voicedate_mate():
     headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
