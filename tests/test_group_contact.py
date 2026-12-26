@@ -14,7 +14,7 @@ class RequestContact(unittest.TestCase):
     def setUp(self):
         # Load only pure handlers, without starting Telegram, queues or billing workers.
         tree = ast.parse(Path('bot.py').read_text())
-        names = {'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page', 'voice_outcome'}
+        names = {'current_mate_member', 'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page', 'voice_outcome'}
         tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
         for node in tree.body:
             node.decorator_list = []
@@ -93,6 +93,16 @@ class RequestContact(unittest.TestCase):
         self.assertEqual(page('-10012345', 42)[0], data)
         self.assertEqual(page('-10012345', 43)[1], 403)
         self.env['verify_telegram_webapp_user'].return_value = (5, {})
+        public = dict(data, contact=None, identity={'name':'Alex'}, notes=[], can_contact=False)
+        self.env['group_profile'].return_value = public
+        self.assertEqual(page('-10012345', 42)[0], public)
+        self.bot.get_chat_member.return_value.status = 'restricted'
+        self.bot.get_chat_member.return_value.is_member = True
+        self.call.from_user.id = 5
+        self.env['reveal_request_mate'](self.call)
+        self.assertEqual(self.bot.send_message.call_args.args[0], 5)
+        self.assertIn('Контакт скрыт', self.bot.answer_callback_query.call_args.args[1])
+        self.bot.get_chat_member.return_value.is_member = False
         self.assertEqual(page('-10012345', 42)[1], 403)
         self.env['verify_telegram_webapp_user'].return_value = (4, {})
         self.bot.get_chat_member.return_value.status = 'left'
@@ -104,11 +114,13 @@ class RequestContact(unittest.TestCase):
     @patch.dict(os.environ, {'VOICEDATE_SWAP_HANDOFF_KEY_V1':'x'*40})
     @patch('voicedate.HTTPSConnection')
     def test_profile_service(self, connect):
-        self.assertIsNone(voicedate.group_profile(self.order, 5))
+        self.assertIsNone(voicedate.group_profile(self.order, 5, note={"text":"no"}))
         connect.assert_not_called()
         r = connect.return_value.getresponse.return_value
         r.status = 200
         r.read.return_value = b'{"mate":"M000023","notes":[]}'
+        self.assertEqual(voicedate.group_profile(self.order, 5)["mate"], "M000023")
+        self.assertEqual(json.loads(connect.return_value.request.call_args.kwargs["body"])["actor"], 5)
         self.assertEqual(voicedate.group_profile(self.order, 4)["mate"], "M000023")
         self.assertEqual(connect.return_value.request.call_args.args[1], "/integrations/swap/group-profile")
         note = dict(text="Private", name="Tester", nonce="a"*32)

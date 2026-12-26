@@ -54,7 +54,7 @@ def group_contact(order, actor):
 
 
 def group_profile(order, actor, before=0, note=None):
-    if not order or actor != order[3] or not order[5]:
+    if not order or not order[5] or (note and actor != order[3]):
         return None
     return _group_lookup(order, actor, True, before, note)
 

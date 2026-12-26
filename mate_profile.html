@@ -25,21 +25,22 @@ button:disabled{opacity:.5}
 summary{cursor:pointer}summary::after{content:'＋'}details[open] summary::after{content:'−'}
 #history div{padding:8px 0;border-top:1px solid #8883}
 #history small{display:block}
+[hidden]{display:none!important}
 </style></head><body>
 <header><span id="order">Swap</span><button id="close">Закрыть</button></header>
 <div id="profile" hidden>
 <h1 id="mate"></h1><div id="context"></div><section id="details">
 <div><small>Имя</small><strong id="name" dir="auto"></strong></div>
-<div><small>Телефон</small><button id="contact" dir="ltr"></button><span id="unknown">Скрыт или неизвестен</span></div>
-<div><small>Telegram</small><a id="telegram" target="_blank" rel="noopener noreferrer"></a><span id="noLink">Нет публичной ссылки</span></div>
+<div id="phoneRow"><small>Телефон</small><button id="contact" dir="ltr"></button><span id="unknown">Скрыт или неизвестен</span></div>
+<div id="telegramRow"><small>Telegram</small><a id="telegram" target="_blank" rel="noopener noreferrer"></a><span id="noLink">Нет публичной ссылки</span></div>
 </section>
 <details id="chats" hidden><summary id="count"></summary><section id="history"></section></details>
 <div id="stats"></div><div id="first"></div><div id="operator"></div>
-<h2>Внутренние заметки</h2><small>Видят команда персоны, администраторы и назначенные свапперы. Mate и группа не получат сообщение.</small>
+<section id="privateNotes" hidden><h2>Внутренние заметки</h2><small>Видят команда персоны, администраторы и назначенные свапперы. Mate и группа не получат сообщение.</small>
 <textarea id="draft" rows="3" dir="auto" aria-label="Внутренняя заметка" placeholder="Добавьте заметку для команды…" maxlength="2000"></textarea>
 <button id="save" disabled>Добавить заметку</button>
 <div id="feedback" role="status"></div>
-<div id="notes"></div><button id="more" hidden>Ещё заметки</button></div>
+<div id="notes"></div><button id="more" hidden>Ещё заметки</button></section></div>
 <p id="notice" role="status">Проверяем доступ…</p>
 <script>
 const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id);
@@ -76,6 +77,10 @@ async function load(writing=false){
   $('order').textContent='Swap #'+location.pathname.split('/').pop()+' · Принят';
   $('mate').textContent='Mate '+d.mate;
   $('context').textContent=d.persona+' · '+d.channel;
+  const permitted=d.can_contact===true;
+  $('phoneRow').hidden=$('telegramRow').hidden=$('privateNotes').hidden=!permitted;
+  draft.hidden=save.hidden=!d.can_add_note;
+  if(!permitted){$('notes').replaceChildren();before=0;}
   const identity=d.identity||{};
   $('name').textContent=identity.name||'Не указано';
   const phone=identity.phone||(d.contact?.startsWith('+')?d.contact:null);
@@ -85,6 +90,7 @@ async function load(writing=false){
   $('contact').onclick=async()=>{try{await navigator.clipboard.writeText(phone);$('contact').textContent=phone+' ✓';}catch{prompt('Скопируйте номер',phone);}};
   const link=$('telegram');
   link.hidden=!(username||phone);$('noLink').hidden=!link.hidden;
+  link.removeAttribute('href');link.onclick=null;
   if(!link.hidden){
    const url='https://t.me/'+(username||phone)+'?profile';
    link.textContent=username?'@'+username:'Проверить по номеру ↗';
@@ -113,7 +119,7 @@ async function load(writing=false){
    add(row,'p',note.body).dir='auto';before=note.id;
   }
   $('profile').hidden=false;$('more').hidden=!d.more;
-  $('notice').textContent=before?'':'Заметок пока нет';
+  $('notice').textContent=!permitted?'Контакт и внутренние заметки доступны только с разрешением.':before?'':'Заметок пока нет';
   if(writing){
    draft.value='';nonce='';tg.disableClosingConfirmation?.();
    $('feedback').textContent='Заметка добавлена';

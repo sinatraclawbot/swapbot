@@ -2568,6 +2568,13 @@ def request_mate_command(message):
         bot.send_message(message.chat.id, f"Swap Request #{order[0]}", reply_markup=kb)
 
 
+def current_mate_member(group, actor):
+    member = bot.get_chat_member(group, actor)
+    return member.status in {"member", "administrator", "creator"} or (
+        member.status == "restricted" and getattr(member, "is_member", False) is True
+    )
+
+
 @bot.callback_query_handler(func=lambda call: (call.data or "").startswith("requestmate_"))
 def reveal_request_mate(call):
     contact = None
@@ -2576,7 +2583,7 @@ def reveal_request_mate(call):
         actor = call.from_user.id
         if group.type in {"group", "supergroup"}:
             order = request_mate(group.id, int(call.data.split("_")[1]))
-            if order and bot.get_chat_member(group.id, actor).status in {"member", "administrator", "creator"}:
+            if order and current_mate_member(group.id, actor):
                 profile = group_profile(order, actor)
                 contact = (profile["contact"] or "Контакт скрыт") if profile else group_contact(order, actor)
                 if contact and request_mate(group.id, order[0]) != order:
@@ -2595,7 +2602,7 @@ def reveal_request_mate(call):
                     try:
                         bot.send_message(actor, f"Swap #{order[0]} · Mate {order[1]}", reply_markup=kb,
                                          protect_content=True, disable_notification=True)
-                        contact = summary + "\nПрофиль, чаты и заметки — в личке Swapdatebot."
+                        contact = summary + "\nПрофиль — в личном чате со Swapdatebot."
                     except Exception as exc:
                         log("PRIVATE PROFILE BUTTON ERROR", type(exc).__name__)
                         contact = summary + "\nЗапустите Swapdatebot в личном чате и повторите."
@@ -7713,12 +7720,13 @@ def mate_profile_page(group, order_id):
         if not re.fullmatch(r"-100[0-9]{1,15}", group) or not 0 <= before <= 2147483647:
             raise ValueError()
         order = request_mate(int(group), order_id)
-        if order and actor == order[3] and order[5]:
-            member = bot.get_chat_member(int(group), actor)
-            if member.status in {"member", "administrator", "creator"}:
+        if order and order[5]:
+            if current_mate_member(int(group), actor):
                 action = request.form.get("action", "read")
                 note = None
                 if action == "add":
+                    if actor != order[3]:
+                        return jsonify(ok=False), 403, headers
                     text = request.form.get("text", "").strip()
                     nonce = request.form.get("nonce", "")
                     if before or not 1 <= len(text) <= 2000 or "\x00" in text or not re.fullmatch("[a-f0-9]{32}", nonce):
