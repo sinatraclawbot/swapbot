@@ -60,6 +60,26 @@ class RequestContact(unittest.TestCase):
         self.assertEqual(result[0]['orders'][0]['persona'], 'Sunny')
         self.assertEqual(set(result[0]['orders'][0]), {'id','state','url','persona','start','end','format'})
 
+        self.env.update(format_money=lambda n: f"{n:.2f}",period_condition=lambda p: ("TRUE",p))
+        cur=self.conn.cursor.return_value
+        def report(view,page=0):
+            nonlocal raw
+            raw=json.dumps(dict(actor=4,ts=int(time.time()),view=view,period="30d",page=page)).encode()
+            r.content_length=len(raw)
+            r.headers["X-Swap-Proof"]=hmac.new(b"x"*40,b"home:"+raw,hashlib.sha256).hexdigest()
+            return self.env["swap_home"]()
+        cur.fetchall.side_effect=[[],[("Emily",4,2,300,1),("Jane",2,1,100,0)]]
+        stats=report("stats")[0]["report"]
+        self.assertEqual((stats["accepted"],stats["value"],stats["revenue"],stats["disputes"]),(6,3,"400.00",1))
+        self.assertIn("o.master_telegram_id=%s",cur.execute.call_args.args[0])
+        cur.fetchall.side_effect=[[],[(9,"Emily","DONE","GIFT",200,"date",None,None,None,21)]]
+        history=report("history",1)[0]["report"]
+        self.assertEqual(cur.execute.call_args.args[1],(4,20))
+        self.assertIn("o.voice_source",cur.execute.call_args.args[0])
+        self.assertEqual(history["rows"][0]["amount"],"200.00")
+        cur.fetchall.side_effect=[[]]
+        self.assertEqual(report("history",-1)[1],400)
+
     def test_exact_group_only(self):
         self.env['order_group_keyboard'](42,-10012345)
         self.env['InlineKeyboardButton'].assert_any_call('Mate ID · M000023',callback_data='requestmate_42')

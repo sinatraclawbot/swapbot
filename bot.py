@@ -7777,10 +7777,46 @@ def swap_home():
                 start=start, end=end if re.fullmatch(r"[0-2][0-9]:[0-5][0-9]", end or "") else None,
                 format=kind if kind in ("Incall", "Outcall") else None,
             ))
+        result = {"orders": orders}
+        view = payload.get("view")
+        if view in ("history", "stats"):
+            period = payload.get("period")
+            page = payload.get("page", 0)
+            if period not in ("today", "7d", "30d", "cycle", "all") or not isinstance(page, int) or not 0 <= page <= 100000:
+                return jsonify(ok=False), 400
+            condition = "TRUE" if period == "all" else period_condition(period)[0]
+            scope = f"""FROM orders o WHERE o.master_telegram_id=%s
+                        AND o.voice_source IS NOT NULL AND o.voice_source <> '' AND {condition}"""
+            report = dict(view=view, period=period, page=page)
+            if view == "stats":
+                cur.execute(f"""SELECT profile_name, COUNT(*),
+                                COUNT(*) FILTER (WHERE payment_status='GIFT'),
+                                COALESCE(SUM(paid_amount) FILTER (WHERE payment_status='GIFT'),0),
+                                COUNT(*) FILTER (WHERE payment_status='DISPUTE' OR order_status='DISPUTE')
+                                {scope} GROUP BY profile_name ORDER BY 2 DESC, 1""", (actor,))
+                groups = cur.fetchall()
+                report.update(accepted=sum(r[1] for r in groups), value=sum(r[2] for r in groups),
+                              revenue=format_money(sum(r[3] for r in groups)), disputes=sum(r[4] for r in groups),
+                              personas=[dict(name=n, accepted=a, value=v, revenue=format_money(lp))
+                                        for n, a, v, lp, _ in groups[:10]])
+            else:
+                cur.execute(f"""SELECT id, profile_name, order_status, payment_status,
+                                CASE WHEN payment_status='GIFT' THEN paid_amount END,
+                                TO_CHAR(created_at AT TIME ZONE 'Asia/Jerusalem','DD.MM.YYYY HH24:MI'),
+                                TO_CHAR(meeting_at AT TIME ZONE 'Asia/Jerusalem','DD.MM.YYYY HH24:MI'),
+                                RIGHT(time_to,5), incall_outcall, COUNT(*) OVER()
+                                {scope} ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET %s""", (actor, page*20))
+                rows = cur.fetchall()
+                report.update(total=rows[0][-1] if rows else 0, rows=[
+                    dict(id=i, persona=n, state=s, payment=pay, amount=format_money(lp) if lp is not None else None,
+                         created=created, start=start, end=end if re.fullmatch(r"[0-2][0-9]:[0-5][0-9]", end or "") else None,
+                         format=kind if kind in ("Incall", "Outcall") else None)
+                    for i, n, s, pay, lp, created, start, end, kind, _ in rows])
+            result["report"] = report
         cur.close()
     finally:
         conn.close()
-    return jsonify(orders=orders), 200, {"Cache-Control": "private, no-store"}
+    return jsonify(**result), 200, {"Cache-Control": "private, no-store"}
 
 
 @app.route("/voicedate/mate", methods=["POST"])
