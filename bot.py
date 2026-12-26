@@ -7761,15 +7761,22 @@ def swap_home():
     conn = get_conn()
     try:
         cur = conn.cursor()
-        cur.execute("""SELECT id, order_status, tg_group_id FROM orders
+        cur.execute("""SELECT id, order_status, tg_group_id, profile_name,
+                              TO_CHAR(meeting_at AT TIME ZONE 'Asia/Jerusalem', 'DD.MM.YYYY HH24:MI'),
+                              RIGHT(time_to, 5), incall_outcall
+                       FROM orders
                        WHERE master_telegram_id=%s AND order_status IN ('ASSIGNED','IN_CHAT','DISPUTE')
                          AND voice_source IS NOT NULL AND voice_source <> ''
                        ORDER BY id DESC""", (actor,))
         orders = []
-        for ident, state, group in cur.fetchall():
+        for ident, state, group, persona, start, end, kind in cur.fetchall():
             gid = str(group).removeprefix("-100")
             url = f"https://t.me/c/{gid}/1" if gid.isdecimal() and state != "ASSIGNED" else None
-            orders.append(dict(id=ident, state=state, url=url))
+            orders.append(dict(
+                id=ident, state=state, url=url, persona=persona,
+                start=start, end=end if re.fullmatch(r"[0-2][0-9]:[0-5][0-9]", end or "") else None,
+                format=kind if kind in ("Incall", "Outcall") else None,
+            ))
         cur.close()
     finally:
         conn.close()
@@ -7862,22 +7869,47 @@ def create_date_page():
       input, select { min-height: 40px; }
       .format span { padding-top: 8px; padding-bottom: 8px; }
     }
+    body{--page:#f7f5fb;--panel:#fff;--ink:#242033;--dim:#69647e;--edge:#e5dff0;--accent:#6942cd;color-scheme:light;background:var(--page);color:var(--ink);max-width:660px;margin:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+    body.dark{--page:#14131b;--panel:#211f2d;--ink:#f4f2fa;--dim:#b4afc6;--edge:#383547;--accent:#b7a0ff;color-scheme:dark}
+    header{isolation:isolate;position:relative;overflow:hidden;padding:19px 21px;border-radius:24px;color:white;background:radial-gradient(ellipse at 92% 4%,#a484ff,transparent 67%),linear-gradient(128deg,#5534c4,#7547ed 62%,#472ba7);box-shadow:0 8px 20px #5229b81b}
+    header small{font-size:12px;font-weight:670;letter-spacing:.05em}
+    header h1{font-size:26px;letter-spacing:-1px;margin:5px 0 0}
+    header .ribbon{position:absolute;width:74%;height:125%;bottom:-26%;right:-10%;fill:none;stroke:#f0dcff77;stroke-width:.65;z-index:-1;mask-image:linear-gradient(to right,transparent,#000 45%)}
+    .card{border:1px solid var(--edge);margin-top:13px;border-radius:21px;background:var(--panel);padding:16px}
+    .card h2{font-size:17px;margin:0 0 12px;letter-spacing:-.4px}
+    .card h2 span{font-size:13px;color:var(--accent);margin-right:9px}
+    input,select{color:var(--ink);background:var(--page);border:1px solid var(--edge);font-weight:480}
+    input:focus,select:focus,.format input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+    input[type="time"]::-webkit-date-and-time-value{color:var(--ink)}
+    .note{color:var(--dim);font-size:12px;line-height:1.45}
+    .format{margin-bottom:14px}
+    .format span{border-color:var(--edge);border-radius:14px;font-size:14px}
+    .format input:checked+span,button{background:#7045df;color:white;border-color:transparent}
+    button{font-size:16px;box-shadow:0 5px 20px #39267c24;position:static;margin:0;border-radius:16px}
+    .error:empty{min-height:8px}
+    .dark .error{color:#ff93a5}
+    @media(min-width:360px){.card:first-of-type{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px}.card:first-of-type>*{grid-column:1/-1}.card:first-of-type h2,.card:first-of-type label.field{margin:0}.card:first-of-type #price,.card:first-of-type label[for=price]{grid-column:1}.card:first-of-type #persona,.card:first-of-type label[for=persona]{grid-column:2}.card:first-of-type label[for=persona]{grid-row:4}.card:first-of-type #persona{grid-row:5}}
   </style>
 </head>
 <body>
-  <h1>✨ Swap</h1>
-  <p class="subtitle">Complete everything in one form</p>
+  <header><small>Swapdatebot</small><h1>New Swap request</h1></header>
   <div class="card">
+    <h2><span>01</span>Request details</h2>
     <label class="field" for="contact">Mate</label>
     <input id="contact" type="text" maxlength="200" placeholder="Phone, @username or Mate" autocomplete="off">
 
     <label class="field" for="price">Value (LP)</label>
     <input id="price" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="288">
 
-    <label class="field">Format</label>
+    <label class="field" for="persona">Persona</label>
+    <select id="persona"><option value="">Select Persona</option></select>
+    <div class="note" id="personaMatch" role="status" hidden></div>
+  </div>
+  <div class="card">
+    <h2><span>02</span>Format &amp; time</h2>
     <div class="format">
-      <label><input type="radio" name="format" value="Incall" checked><span>🏠 Incall</span></label>
-      <label><input type="radio" name="format" value="Outcall"><span>🚕 Outcall</span></label>
+      <label><input type="radio" name="format" value="Incall" checked><span>Incall</span></label>
+      <label><input type="radio" name="format" value="Outcall"><span>Outcall</span></label>
     </div>
 
     <div id="addressField" hidden>
@@ -7895,17 +7927,17 @@ def create_date_page():
     </div>
     <div class="note">Start: at least +5 min · Duration: at least 30 min</div>
 
-    <label class="field" for="persona">Persona</label>
-    <select id="persona"><option value="">Select Persona</option></select>
-    <div class="note" id="personaMatch" role="status" hidden></div>
   </div>
   <div id="error" class="error"></div>
-  <button id="create" type="button">🚀 Swap</button>
+  <button id="create" type="button">Create Swap request →</button>
 
   <script>
     const tg = window.Telegram.WebApp;
     tg.ready();
     tg.expand();
+
+    const wave='<svg class="ribbon" viewBox="0 0 340 160" preserveAspectRatio="none" aria-hidden="true">'+Array.from({length:32},(_,i)=>'<path d="M-10 '+(84+i*2)+' C110 '+(260-i*6)+' 135 '+(-130+i*9)+' 218 '+(60+i*2)+' S328 '+(16+i*3)+' 355 '+(8+i*3)+'"/>').join('')+'</svg>';
+    document.querySelector('header').insertAdjacentHTML('afterbegin',wave);
     const personas = __PERSONA_OPTIONS__;
     const contactInput = document.getElementById('contact');
     function closestPersona(source, choices) {
@@ -7989,6 +8021,7 @@ def create_date_page():
     const createButton = document.getElementById('create');
     function syncColorScheme() {
       const scheme = tg.colorScheme === 'dark' ? 'dark' : 'light';
+      document.body.classList.toggle('dark',scheme==='dark');
       document.documentElement.style.colorScheme = scheme;
       startInput.style.colorScheme = scheme;
       endInput.style.colorScheme = scheme;

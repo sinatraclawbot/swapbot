@@ -47,12 +47,18 @@ class RequestContact(unittest.TestCase):
         r.content_length=len(raw)
         self.assertEqual(self.env['swap_home']()[1],403)
         r.headers["X-Swap-Proof"]=hmac.new(b"x"*40,b"home:"+raw,hashlib.sha256).hexdigest()
-        self.conn.cursor.return_value.fetchall.return_value=[(42,'IN_CHAT',-10012345),(46,'ASSIGNED',None)]
+        self.conn.cursor.return_value.fetchall.return_value=[
+            (42,'IN_CHAT',-10012345,'Sunny','12.10.2026 17:00','18:00','Incall'),
+            (46,'ASSIGNED',None,None,None,'bad','unknown'),
+        ]
         result=self.env['swap_home']()
         self.assertEqual(result[1],200)
         self.assertEqual(self.conn.cursor.return_value.execute.call_args.args[1],(4,))
         self.assertEqual(result[0]['orders'][0]['url'],'https://t.me/c/12345/1')
         self.assertIsNone(result[0]['orders'][1]['url'])
+        self.assertIsNone(result[0]['orders'][1]['end'])
+        self.assertEqual(result[0]['orders'][0]['persona'], 'Sunny')
+        self.assertEqual(set(result[0]['orders'][0]), {'id','state','url','persona','start','end','format'})
 
     def test_exact_group_only(self):
         self.env['order_group_keyboard'](42,-10012345)
