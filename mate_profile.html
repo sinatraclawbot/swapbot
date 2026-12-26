@@ -17,10 +17,23 @@ textarea{box-sizing:border-box;width:100%;margin:12px 0 6px;border:1px solid #88
 #save{background:var(--tg-theme-button-color,#7145c3);color:var(--tg-theme-button-text-color,white);width:100%;min-height:44px}
 button:disabled{opacity:.5}
 #feedback{color:var(--hint);font-size:14px;margin-top:6px}
+#details{display:grid;gap:6px;margin:14px 0}
+#details>div,summary{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#details a,summary{color:var(--accent);font-weight:600;text-decoration:none;padding:10px 0}
+#details strong{font-size:18px;text-align:right}
+#contact{margin:0;user-select:text}
+summary{cursor:pointer}summary::after{content:'＋'}details[open] summary::after{content:'−'}
+#history div{padding:8px 0;border-top:1px solid #8883}
+#history small{display:block}
 </style></head><body>
 <header><span id="order">Swap</span><button id="close">Закрыть</button></header>
 <div id="profile" hidden>
-<h1 id="mate"></h1><div id="context"></div><button id="contact"></button>
+<h1 id="mate"></h1><div id="context"></div><section id="details">
+<div><small>Имя</small><strong id="name" dir="auto"></strong></div>
+<div><small>Телефон</small><button id="contact" dir="ltr"></button><span id="unknown">Скрыт или неизвестен</span></div>
+<div><small>Telegram</small><a id="telegram" target="_blank" rel="noopener noreferrer"></a><span id="noLink">Нет публичной ссылки</span></div>
+</section>
+<details id="chats" hidden><summary id="count"></summary><section id="history"></section></details>
 <div id="stats"></div><div id="first"></div><div id="operator"></div>
 <h2>Внутренние заметки</h2><small>Видят команда персоны, администраторы и назначенные свапперы. Mate и группа не получат сообщение.</small>
 <textarea id="draft" rows="3" dir="auto" aria-label="Внутренняя заметка" placeholder="Добавьте заметку для команды…" maxlength="2000"></textarea>
@@ -63,9 +76,31 @@ async function load(writing=false){
   $('order').textContent='Swap #'+location.pathname.split('/').pop()+' · Принят';
   $('mate').textContent='Mate '+d.mate;
   $('context').textContent=d.persona+' · '+d.channel;
-  $('contact').hidden=!d.contact;
-  $('contact').textContent=d.contact+'  ⧉';
-  $('contact').onclick=async()=>{try{await navigator.clipboard.writeText(d.contact);$('contact').textContent=d.contact+' ✓';}catch{prompt('Скопируйте контакт',d.contact);}};
+  const identity=d.identity||{};
+  $('name').textContent=identity.name||'Не указано';
+  const phone=identity.phone||(d.contact?.startsWith('+')?d.contact:null);
+  const username=identity.username||(d.contact?.startsWith('@')?d.contact.slice(1):null);
+  $('contact').hidden=!phone;$('unknown').hidden=!!phone;
+  $('contact').textContent=phone?phone+'  ⧉':'';
+  $('contact').onclick=async()=>{try{await navigator.clipboard.writeText(phone);$('contact').textContent=phone+' ✓';}catch{prompt('Скопируйте номер',phone);}};
+  const link=$('telegram');
+  link.hidden=!(username||phone);$('noLink').hidden=!link.hidden;
+  if(!link.hidden){
+   const url='https://t.me/'+(username||phone)+'?profile';
+   link.textContent=username?'@'+username:'Проверить по номеру ↗';
+   link.href=url;
+   if(tg.openTelegramLink)link.onclick=e=>{e.preventDefault();tg.openTelegramLink(url);};
+  }
+  const rows=d.mate_chats||[];
+  $('chats').hidden=!rows.length;
+  $('count').textContent='Чаты · '+rows.length;
+  $('history').replaceChildren();
+  for(const row of rows){
+   const item=add($('history'),'div','');
+   add(item,'strong','Chat ID '+row.chat_ref+(row.current?' · Эта заявка':''));
+   const state={active:'Активен',closed:'Закрыт',blocked:'Заблокирован',paused:'На паузе'}[row.state];
+   add(item,'small',date(row.created)+' · '+(state||row.state));
+  }
   $('stats').replaceChildren();
   for(const [label,num] of [['Диалогов',d.chats],['Входящих',d.received],['Отправлено',d.sent]]){
    const box=add($('stats'),'div','');add(box,'b',num);add(box,'small',label);

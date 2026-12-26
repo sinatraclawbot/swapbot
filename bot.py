@@ -2582,7 +2582,11 @@ def reveal_request_mate(call):
                 if contact and request_mate(group.id, order[0]) != order:
                     contact = None
                 if contact and profile:
-                    summary = (f"Mate {order[1]} · {profile['persona'][:28]}\n{contact}\n"
+                    identity = profile.get("identity") or {}
+                    name = (identity.get("name") or "")[:26]
+                    handle = identity.get("username")
+                    details = " · ".join(filter(None, [identity.get("phone"), "@" + handle if handle else None]))
+                    summary = (f"Mate {order[1]} · {name or profile['persona'][:26]}\n{(details or contact)[:48]}\n"
                                f"Диалогов {profile['chats']} · Входящих {profile['received']} · "
                                f"Отправлено {profile['sent']}")
                     kb = InlineKeyboardMarkup()
@@ -2591,13 +2595,13 @@ def reveal_request_mate(call):
                     try:
                         bot.send_message(actor, f"Swap #{order[0]} · Mate {order[1]}", reply_markup=kb,
                                          protect_content=True, disable_notification=True)
-                        contact = summary + "\nПрофиль и заметки — в личном чате со Swapdatebot."
+                        contact = summary + "\nПрофиль, чаты и заметки — в личке Swapdatebot."
                     except Exception as exc:
                         log("PRIVATE PROFILE BUTTON ERROR", type(exc).__name__)
                         contact = summary + "\nЗапустите Swapdatebot в личном чате и повторите."
     except Exception as exc:
         log("MATE REVEAL ERROR", type(exc).__name__)
-    bot.answer_callback_query(call.id, contact or "Контакт недоступен для этой заявки или роли.",
+    bot.answer_callback_query(call.id, (contact or "Контакт недоступен для этой заявки или роли.")[:200],
                               show_alert=True, cache_time=0)
 
 

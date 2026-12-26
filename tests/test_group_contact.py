@@ -78,6 +78,7 @@ class RequestContact(unittest.TestCase):
 
     def test_private_profile(self):
         data = dict(contact='+12025550123', persona='Dana', chats=2, received=7, sent=5,
+                    identity=dict(name='Alex', phone='+12025550123', username='alex_example'),
                     notes=[{'body': 'Private text'}])
         self.env['group_profile'].return_value = data
         self.env['reveal_request_mate'](self.call)
@@ -85,6 +86,8 @@ class RequestContact(unittest.TestCase):
         self.assertTrue(self.bot.send_message.call_args.kwargs['protect_content'])
         self.assertNotIn('Private text', str(self.bot.mock_calls))
         self.assertIn('Входящих 7', self.bot.answer_callback_query.call_args.args[1])
+        self.assertIn('Alex', self.bot.answer_callback_query.call_args.args[1])
+        self.assertIn('@alex_example', self.bot.answer_callback_query.call_args.args[1])
         self.env['WebAppInfo'].assert_called_once_with(url='https://example.com/mate-profile/-10012345/42')
         page = self.env['mate_profile_page']
         self.assertEqual(page('-10012345', 42)[0], data)
