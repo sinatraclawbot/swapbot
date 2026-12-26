@@ -14,7 +14,7 @@ class RequestContact(unittest.TestCase):
     def setUp(self):
         # Load only pure handlers, without starting Telegram, queues or billing workers.
         tree = ast.parse(Path('bot.py').read_text())
-        names = {'swap_home', 'current_mate_member', 'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page', 'voice_outcome'}
+        names = {'mate_room_url', 'swap_home', 'current_mate_member', 'request_mate', 'reveal_request_mate', 'order_group_keyboard', 'mate_profile_page', 'voice_outcome'}
         tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
         for node in tree.body:
             node.decorator_list = []
@@ -82,10 +82,10 @@ class RequestContact(unittest.TestCase):
 
     def test_exact_group_only(self):
         self.env['order_group_keyboard'](42,-10012345)
-        self.env['InlineKeyboardButton'].assert_any_call('Mate ID · M000023',callback_data='requestmate_42')
+        self.env['InlineKeyboardButton'].assert_any_call('Mate ID · M000023',url='https://t.me/Swapdatebot/mateprofile?startapp=m_12345_42')
         self.env['reveal_request_mate'](self.call)
         self.assertEqual(self.conn.cursor.return_value.execute.call_args.args[1],(-10012345,12345))
-        self.bot.answer_callback_query.assert_called_once_with('callback','+12025550123',show_alert=True,cache_time=0)
+        self.bot.answer_callback_query.assert_called_once_with('callback',url='https://t.me/Swapdatebot/mateprofile?startapp=m_12345_42',cache_time=0)
         self.bot.send_message.assert_not_called()
 
     def test_add_note_only_assigned_member(self):
@@ -128,14 +128,17 @@ class RequestContact(unittest.TestCase):
                     identity=dict(name='Alex', phone='+12025550123', username='alex_example'),
                     notes=[{'body': 'Private text'}])
         self.env['group_profile'].return_value = data
+        mate = NS(callback_data=self.call.data)
+        gift = NS(callback_data='gift_42')
+        self.call.message.reply_markup = NS(keyboard=[[mate], [gift]])
+        self.call.message.message_id = 7
         self.env['reveal_request_mate'](self.call)
-        self.assertEqual(self.bot.send_message.call_args.args[0], 4)
-        self.assertTrue(self.bot.send_message.call_args.kwargs['protect_content'])
-        self.assertNotIn('Private text', str(self.bot.mock_calls))
-        self.assertIn('Входящих 7', self.bot.answer_callback_query.call_args.args[1])
-        self.assertIn('Alex', self.bot.answer_callback_query.call_args.args[1])
-        self.assertIn('@alex_example', self.bot.answer_callback_query.call_args.args[1])
-        self.env['WebAppInfo'].assert_called_once_with(url='https://example.com/mate-profile/-10012345/42')
+        self.bot.edit_message_reply_markup.assert_called_once()
+        self.assertEqual(mate.url, 'https://t.me/Swapdatebot/mateprofile?startapp=m_12345_42')
+        self.assertIsNone(mate.callback_data)
+        self.assertEqual(gift.callback_data, 'gift_42')
+        self.bot.send_message.assert_not_called()
+        self.env['group_profile'].assert_not_called()
         page = self.env['mate_profile_page']
         self.assertEqual(page('-10012345', 42)[0], data)
         self.assertEqual(page('-10012345', 43)[1], 403)
@@ -147,8 +150,8 @@ class RequestContact(unittest.TestCase):
         self.bot.get_chat_member.return_value.is_member = True
         self.call.from_user.id = 5
         self.env['reveal_request_mate'](self.call)
-        self.assertEqual(self.bot.send_message.call_args.args[0], 5)
-        self.assertIn('Контакт скрыт', self.bot.answer_callback_query.call_args.args[1])
+        self.bot.send_message.assert_not_called()
+        self.assertIn('startapp=m_12345_42', self.bot.answer_callback_query.call_args.kwargs['url'])
         self.bot.get_chat_member.return_value.is_member = False
         self.assertEqual(page('-10012345', 42)[1], 403)
         self.env['verify_telegram_webapp_user'].return_value = (4, {})

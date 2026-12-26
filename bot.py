@@ -1567,7 +1567,7 @@ def request_mate(chat_id, order_id=None):
         cur = conn.cursor()
         cur.execute(
             """SELECT id, contact_text, client_telegram_id, master_telegram_id, profile_name, voice_source
-               FROM orders WHERE tg_group_id IN (%s, %s) AND order_status = 'IN_CHAT'
+               FROM orders WHERE tg_group_id IN (%s, %s) AND order_status IN ('IN_CHAT','DISPUTE')
                AND master_telegram_id IS NOT NULL LIMIT 2""",
             (int(chat_id), int(str(chat_id)[4:])),
         )
@@ -1581,13 +1581,17 @@ def request_mate(chat_id, order_id=None):
     return row if row[5] != "" and re.fullmatch(r"M[0-9]{6,18}", row[1] or "") else None
 
 
+def mate_room_url(group_id, order_id):
+    return f"https://t.me/Swapdatebot/mateprofile?startapp=m_{str(group_id)[4:]}_{order_id}"
+
+
 def order_group_keyboard(order_id: int, group_id=None):
     kb = InlineKeyboardMarkup()
     if group_id:
         try:
             order = request_mate(group_id, order_id)
             if order:
-                kb.add(InlineKeyboardButton(f"Mate ID · {order[1]}", callback_data=f"requestmate_{order_id}"))
+                kb.add(InlineKeyboardButton(f"Mate ID · {order[1]}", url=mate_room_url(group_id, order_id)))
         except Exception as exc:
             log("MATE BUTTON ERROR", type(exc).__name__)
     kb.add(InlineKeyboardButton("🎁 Value", callback_data=f"gift_{order_id}"))
@@ -2564,7 +2568,7 @@ def request_mate_command(message):
     order = request_mate(message.chat.id)
     if order:
         kb = InlineKeyboardMarkup()
-        kb.add(InlineKeyboardButton(f"Mate ID · {order[1]}", callback_data=f"requestmate_{order[0]}"))
+        kb.add(InlineKeyboardButton(f"Mate ID · {order[1]}", url=mate_room_url(message.chat.id, order[0])))
         bot.send_message(message.chat.id, f"Swap Request #{order[0]}", reply_markup=kb)
 
 
@@ -2577,39 +2581,31 @@ def current_mate_member(group, actor):
 
 @bot.callback_query_handler(func=lambda call: (call.data or "").startswith("requestmate_"))
 def reveal_request_mate(call):
-    contact = None
+    # Upgrade old pinned keyboards on demand without touching Value or Dispute.
     try:
-        group = call.message.chat
-        actor = call.from_user.id
+        message = call.message
+        group = message.chat
         if group.type in {"group", "supergroup"}:
             order = request_mate(group.id, int(call.data.split("_")[1]))
-            if order and current_mate_member(group.id, actor):
-                profile = group_profile(order, actor)
-                contact = (profile["contact"] or "Контакт скрыт") if profile else group_contact(order, actor)
-                if contact and request_mate(group.id, order[0]) != order:
-                    contact = None
-                if contact and profile:
-                    identity = profile.get("identity") or {}
-                    name = (identity.get("name") or "")[:26]
-                    handle = identity.get("username")
-                    details = " · ".join(filter(None, [identity.get("phone"), "@" + handle if handle else None]))
-                    summary = (f"Mate {order[1]} · {name or profile['persona'][:26]}\n{(details or contact)[:48]}\n"
-                               f"Диалогов {profile['chats']} · Входящих {profile['received']} · "
-                               f"Отправлено {profile['sent']}")
-                    kb = InlineKeyboardMarkup()
-                    link = f"{RENDER_EXTERNAL_URL.rstrip('/')}/mate-profile/{group.id}/{order[0]}"
-                    kb.add(InlineKeyboardButton("Открыть профиль Mate", web_app=WebAppInfo(url=link)))
-                    try:
-                        bot.send_message(actor, f"Swap #{order[0]} · Mate {order[1]}", reply_markup=kb,
-                                         protect_content=True, disable_notification=True)
-                        contact = summary + "\nПрофиль — в личном чате со Swapdatebot."
-                    except Exception as exc:
-                        log("PRIVATE PROFILE BUTTON ERROR", type(exc).__name__)
-                        contact = summary + "\nЗапустите Swapdatebot в личном чате и повторите."
+            if order and current_mate_member(group.id, call.from_user.id):
+                url = mate_room_url(group.id, order[0])
+                try:
+                    markup = message.reply_markup
+                    for row in markup.keyboard:
+                        for button in row:
+                            if button.callback_data == call.data:
+                                button.callback_data = None
+                                button.url = url
+                    bot.edit_message_reply_markup(group.id, message.message_id, reply_markup=markup)
+                except Exception as exc:
+                    log("MATE KEYBOARD UPDATE ERROR", type(exc).__name__)
+                try:
+                    return bot.answer_callback_query(call.id, url=url, cache_time=0)
+                except Exception:
+                    return bot.answer_callback_query(call.id, "Нажмите Mate ID ещё раз или отправьте /mate", cache_time=0)
     except Exception as exc:
-        log("MATE REVEAL ERROR", type(exc).__name__)
-    bot.answer_callback_query(call.id, (contact or "Контакт недоступен для этой заявки или роли.")[:200],
-                              show_alert=True, cache_time=0)
+        log("MATE LINK ERROR", type(exc).__name__)
+    bot.answer_callback_query(call.id, "Профиль недоступен для этой заявки.", show_alert=True, cache_time=0)
 
 
 @bot.message_handler(commands=["start"])
@@ -5459,7 +5455,7 @@ def save_paid_amount(message, order_id, source_group_id):
     send_and_pin_group_card(
         group_chat_id or source_group_id,
         status_text,
-        order_group_keyboard(order_id),
+        order_group_keyboard(order_id, group_chat_id or source_group_id),
     )
     bot.send_message(
         master_id,
@@ -7705,6 +7701,11 @@ def create_persona_api():
     except Exception as e:
         log("CREATE PERSONA API ERROR", repr(e))
         return jsonify(error="Could not create Persona"), 500
+
+
+@app.route("/mate-profile", methods=["GET"])
+def launch_mate_profile():
+    return mate_profile_page(None, None)
 
 
 @app.route("/mate-profile/<group>/<int:order_id>", methods=["GET", "POST"])

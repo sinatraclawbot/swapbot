@@ -45,6 +45,11 @@ summary{cursor:pointer}summary::after{content:'＋'}details[open] summary::after
 <script>
 const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id);
 tg?.ready();tg?.expand();
+const start=tg?.initDataUnsafe?.start_param||new URLSearchParams(location.search).get('tgWebAppStartParam')||'';
+const ref=/^m_([0-9]{1,15})_([0-9]{1,18})$/.exec(start);
+const endpoint=location.pathname==='/mate-profile'
+ ? (ref?'/mate-profile/-100'+ref[1]+'/'+ref[2]:null)
+ : location.pathname;
 $('close').onclick=()=>{if(!busy)tg?.close();};
 const date=s=>new Date(s).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
 const add=(parent,tag,text)=>{const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;};
@@ -65,16 +70,16 @@ async function load(writing=false){
  $('feedback').textContent=writing?'Сохраняем…':'';
  $('more').hidden=true;
  try{
-  if(!tg?.initData)throw Error();
+  if(!tg?.initData||!endpoint)throw Error();
   const body=new URLSearchParams({init_data:tg.initData,before:writing?0:before});
   if(writing){
    nonce ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
    body.set('action','add');body.set('nonce',nonce);body.set('text',draft.value.trim());
   }
-  const r=await fetch(location.pathname,{method:'POST',body,signal:controller.signal});
+  const r=await fetch(endpoint,{method:'POST',body,signal:controller.signal});
   if(!r.ok)throw Error();
   const d=await r.json();
-  $('order').textContent='Swap #'+location.pathname.split('/').pop()+' · Принят';
+  $('order').textContent='Swap #'+endpoint.split('/').pop();
   $('mate').textContent='Mate '+d.mate;
   $('context').textContent=d.persona+' · '+d.channel;
   const permitted=d.can_contact===true;
