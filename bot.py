@@ -1,3 +1,4 @@
+import returning
 import os
 import re
 import hashlib
@@ -228,6 +229,9 @@ def ensure_balance_schema():
             ADD COLUMN IF NOT EXISTS gift_client_will_return BOOLEAN,
             ADD COLUMN IF NOT EXISTS voice_source TEXT,
             ADD COLUMN IF NOT EXISTS normalized_contact_phone TEXT,
+            ADD COLUMN IF NOT EXISTS history_key TEXT,
+            ADD COLUMN IF NOT EXISTS history_mate TEXT,
+            ADD COLUMN IF NOT EXISTS history_whitelisted BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS is_returning_client BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS is_blacklisted_contact BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS address_text TEXT,
@@ -513,19 +517,6 @@ def ensure_balance_schema():
                 """,
                 [(fingerprint,) for fingerprint in whitelisted_fingerprints],
             )
-        cur.execute(
-            """
-            UPDATE orders current_order
-            SET is_returning_client = EXISTS (
-                SELECT 1
-                FROM orders previous_order
-                WHERE previous_order.id < current_order.id
-                  AND previous_order.normalized_contact_phone = current_order.normalized_contact_phone
-                  AND UPPER(COALESCE(previous_order.payment_status, '')) IN ('GIFT', 'PAID')
-            )
-            WHERE current_order.normalized_contact_phone IS NOT NULL
-            """
-        )
         cur.execute(
             """
             UPDATE orders
@@ -1637,8 +1628,18 @@ def build_group_status_text(
 💼 Swapper balance: {master_balance} LP
 """
 
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT is_returning_client FROM orders WHERE id=%s", (order_id,))
+        row = cur.fetchone()
+        returning_label = "🔁 Returning Client: YES" if row and row[0] else ""
+        cur.close()
+    finally:
+        conn.close()
     return f"""📦 Swap Request #{order_id}
 
+{returning_label}
 Order status: {order_status}
 Payment status: {payment_status_text}
 {payment_details}
@@ -4702,23 +4703,25 @@ def save_order(message, selected_persona=None, selected_user=None):
         normalized_phone = normalize_contact_phone(data["contact_text"])
         client_fingerprint = contact_fingerprint(normalized_phone)
 
+        identity = (order_user.id, data["contact_text"], data.get("voice_source"))
+        chat = None if IS_STAGING else returning.verified_chat(*identity)
+        mate = data["contact_text"] if chat else None
+        key = returning.lookup([identity]).get(chat) if chat else returning.history_key(client_fingerprint)
+        listed = key in HISTORICAL_KEYS
         conn = get_conn()
         cur = conn.cursor()
-
-        is_returning_client = False
+        if mate and not key:
+            cur.execute("""SELECT history_key FROM orders WHERE history_mate=%s
+                           AND history_key IS NOT NULL ORDER BY id DESC LIMIT 1""", (mate,))
+            prior = cur.fetchone()
+            key = prior[0] if prior else None
+            listed = key in HISTORICAL_KEYS
+        cur.execute("""SELECT EXISTS(SELECT 1 FROM orders WHERE
+                       (history_key=%s OR history_mate=%s OR normalized_contact_phone=%s)
+                       AND UPPER(payment_status) IN ('GIFT','PAID'))""", (key, mate, normalized_phone))
+        is_returning_client = bool(cur.fetchone()[0] or listed)
         is_blacklisted_contact = False
         if client_fingerprint:
-            cur.execute(
-                """
-                SELECT 1
-                FROM orders
-                WHERE normalized_contact_phone = %s
-                  AND UPPER(COALESCE(payment_status, '')) IN ('GIFT', 'PAID')
-                LIMIT 1
-                """,
-                (normalized_phone,),
-            )
-            is_returning_client = cur.fetchone() is not None
             cur.execute(
                 """
                 SELECT 1 FROM blacklisted_contacts
@@ -4746,13 +4749,14 @@ def save_order(message, selected_persona=None, selected_user=None):
                 meeting_at,
                 profile_name,
                 normalized_contact_phone,
+                history_key, history_mate, history_whitelisted,
                 is_returning_client,
                 is_blacklisted_contact,
                 status,
                 order_status,
                 payment_status
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'NEW', 'NEW', 'NO_GIFT')
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'NEW', 'NEW', 'NO_GIFT')
             RETURNING id
             """,
             (
@@ -4769,6 +4773,7 @@ def save_order(message, selected_persona=None, selected_user=None):
                 data["meeting_at"],
                 data["profile_name"],
                 normalized_phone,
+                key, mate, listed,
                 is_returning_client,
                 is_blacklisted_contact,
             ),
@@ -8537,6 +8542,8 @@ Please check the chat and update the status — this lead is starting to feel fo
 
 
 ensure_balance_schema()
+HISTORICAL_KEYS = {returning.history_key(value) for value in load_whitelisted_fingerprints()}
+returning.backfill(get_conn(), HISTORICAL_KEYS, IS_STAGING)
 if not IS_STAGING:
     try:
         migrated_targets = migrate_recent_targets_to_current_cycle_once()

@@ -722,7 +722,7 @@ async def create_group_async(order_id):
                 """
                 SELECT id, price, paid_amount, created_at, profile_name
                 FROM orders
-                WHERE id <> %s
+                WHERE id < %s
                   AND normalized_contact_phone = %s
                   AND UPPER(COALESCE(payment_status, '')) IN ('GIFT', 'PAID')
                   AND paid_amount IS NOT NULL
